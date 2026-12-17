@@ -2,7 +2,7 @@ using Vigilo.Core.Dashboard;
 
 namespace Vigilo.Core.Sessions;
 
-/// <summary>Bir oyun oturumunun özeti. Okunamayan değer NaN. Incomplete: uygulama oturum sürerken beklenmedik şekilde kapandı (çökme, elektrik); özet yok.</summary>
+/// <summary>Summary of a game session. Unreadable values are NaN. Incomplete: the app closed unexpectedly during the session (crash, power loss); no summary.</summary>
 public sealed record SessionSummary(
     long Start,
     long End,
@@ -20,7 +20,7 @@ public sealed record SessionSummary(
         new(start, end, process, float.NaN, float.NaN, float.NaN, float.NaN, float.NaN, float.NaN, 0, Incomplete: true);
 }
 
-/// <summary>Oturum boyunca değerleri biriktirir (sabit alanlar; örnek başına bellek ayırmaz). NaN atlanır.</summary>
+/// <summary>Accumulates values over a session (fixed fields; no allocation per sample). NaN is skipped.</summary>
 public sealed class SessionAccumulator
 {
     private Stat _cpuTemp, _cpuLoad, _gpuTemp, _gpuLoad;
@@ -62,7 +62,7 @@ public sealed class SessionAccumulator
     }
 }
 
-/// <summary>Panel metinleri (Türkçe).</summary>
+/// <summary>Panel texts (Turkish).</summary>
 public static class SessionFormat
 {
     /// <summary>"1 sa 42 dk", "8 dk".</summary>

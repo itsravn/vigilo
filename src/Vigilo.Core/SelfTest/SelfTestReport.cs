@@ -15,14 +15,14 @@ public enum CheckResult
 
 public sealed record SelfTestCheck(string Name, CheckResult Result, string Detail);
 
-/// <summary>Bir sensörün öz testteki okuması. Value NaN = bulunamadı veya okunamadı.</summary>
+/// <summary>A sensor reading in the self-test. Value NaN = not found or unreadable.</summary>
 public sealed record SensorProbe(string Label, string Unit, float Value, float Min, float Max, bool NeedsFullAccess);
 
 /// <summary>
-/// Bir ölçüm döneminin (panel kapalı veya açık) süreç ölçümleri. RAM bütçesi Görev Yöneticisi'nin "Bellek"
-/// sütunuyla aynı olan özel çalışma kümesine (PeakPrivateWorkingSetMb) göre değerlendirilir; toplam çalışma kümesi
-/// (paylaşılan DLL sayfaları dahil) bilgi olarak yazılır. Disk: sürecin mantıksal G/Ç yazması
-/// (NaN = ölçülemedi). Interrupted: dönem içinde duraklatma veya panelin erken kapanması oldu; bütçe kontrolleri geçersiz.
+/// Process measurements of one measurement phase (panel closed or open). The RAM budget is checked against the
+/// private working set (PeakPrivateWorkingSetMb), which matches Task Manager's "Memory" column; the total working set
+/// (shared DLL pages included) is written for information. Disk: the process's logical I/O writes
+/// (NaN = not measured). Interrupted: a pause or an early panel close happened during the phase; budget checks are invalid.
 /// </summary>
 public sealed record PhaseMeasurement(
     double Minutes,
@@ -38,32 +38,32 @@ public sealed record PhaseMeasurement(
     double PeakPrivateWorkingSetMb = double.NaN,
     double ManagedHeapMb = double.NaN)
 {
-    /// <summary>En yüksek CPU'lu 2 sn penceresinde neler oldu; null = ölçülmedi.</summary>
+    /// <summary>What happened in the 2 s window with the highest CPU; null = not measured.</summary>
     public PeakWindow? Peak { get; init; }
 
-    /// <summary>2 sn pencerelerinin %95'inin altında kaldığı tek çekirdek CPU yüzdesi (tipik yük).</summary>
+    /// <summary>Single-core CPU percentage that 95 % of the 2 s windows stay below (typical load).</summary>
     public double Percentile95CorePercent { get; init; } = double.NaN;
 
-    /// <summary>Tepe bütçesini aşan pencere sayısı ve toplam pencere sayısı.</summary>
+    /// <summary>Number of windows over the peak budget and the total number of windows.</summary>
     public int WindowsOverPeakBudget { get; init; }
 
     public int Windows { get; init; }
 }
 
 /// <summary>
-/// Tepe penceresinin dökümü: sürecin harcadığı CPU, bu sırada JIT derlemesine giden süre, çöp toplama
-/// sayısı ve o pencerede diske yazma/bakım olup olmadığı. Tepeyi neyin yaptığını gösterir.
+/// Breakdown of the peak window: CPU spent by the process, time spent on JIT compilation meanwhile, garbage
+/// collection count, and whether a disk write/maintenance happened in that window. Shows what caused the peak.
 /// </summary>
 public sealed record PeakWindow(double CpuMs, double JitMs, int GcCount, int Flushes, int Maintenances);
 
-/// <summary>Bileşenlerin ölçüm boyunca en uzun süreleri (ms). CPU tepesinin kaynağını bulmak için raporda gösterilir.</summary>
+/// <summary>Longest durations of components during the measurement (ms). Shown in the report to find the source of CPU peaks.</summary>
 public sealed record ComponentTimings(double SampleMs, double FlushMs, double MaintenanceMs, int MaintenanceRuns, double UiTickMs, double PanelRefreshMs = double.NaN)
 {
-    /// <summary>Örnekleme turunun parçaları (kaynaklar ve tek tek donanımlar); hangisinin turu uzattığını gösterir.</summary>
+    /// <summary>Parts of the sampling round (sources and individual hardware items); shows which one makes the round longer.</summary>
     public IReadOnlyList<PartTiming> Parts { get; init; } = [];
 
-    // Aynı bileşenlerin en çok harcadığı işlemci süresi (bekleme sayılmaz). CPU tepesini asıl bunlar belirler;
-    // yukarıdaki duvar saati süreleri öncelik düşük olduğu için beklemeyi de içerir.
+    // Most processor time spent by the same components (waiting not counted). These are what really set the CPU peak;
+    // the wall-clock times above include waiting because the priority is low.
     public double SampleCpuMs { get; init; } = double.NaN;
     public double FlushCpuMs { get; init; } = double.NaN;
     public double MaintenanceCpuMs { get; init; } = double.NaN;
@@ -71,12 +71,12 @@ public sealed record ComponentTimings(double SampleMs, double FlushMs, double Ma
 }
 
 /// <summary>
-/// Bir panel açılışının aşamaları, tıklamadan itibaren ms: pencere nesnesi kuruldu, yüklendi (yerleşim bitti),
-/// ilk kare çizildi. Yavaş açılışın nerede zaman kaybettiğini gösterir.
+/// Phases of a panel open, in ms from the click: window object built, loaded (layout done), first frame drawn.
+/// Shows where a slow open loses time.
 /// </summary>
 public sealed record PanelOpenPhases(double BuiltMs, double LoadedMs, double RenderedMs);
 
-/// <summary>Bir örnekleme parçasının (kaynak veya donanım) en uzun süresi ve en çok harcadığı işlemci süresi.</summary>
+/// <summary>Longest duration and most processor time of a sampling part (source or hardware item).</summary>
 public sealed record PartTiming(string Name, double Ms, double CpuMs = double.NaN);
 
 public sealed record SelfTestInput
@@ -91,53 +91,53 @@ public sealed record SelfTestInput
     public PhaseMeasurement? PanelOpen { get; init; }
     public IReadOnlyList<double> PanelOpenMs { get; init; } = [];
 
-    /// <summary>Her açılışın aşamaları (PanelOpenMs ile aynı sırada).</summary>
+    /// <summary>Phases of each open (same order as PanelOpenMs).</summary>
     public IReadOnlyList<PanelOpenPhases> PanelOpenPhases { get; init; } = [];
 
-    /// <summary>5 sn içinde çizilemeyen panel açılışı sayısı.</summary>
+    /// <summary>Number of panel opens that were not drawn within 5 s.</summary>
     public int PanelOpenTimeouts { get; init; }
 
-    /// <summary>Tam ekran uygulama 5 dk içinde kapanmadığı için panel ölçümleri atlandı.</summary>
+    /// <summary>Panel measurements were skipped because a fullscreen app did not close within 5 min.</summary>
     public bool PanelSkippedForFullScreen { get; init; }
 
-    /// <summary>Kısa CPU testi (--cputest): yalnız panel kapalı ölçüldü, panel adımları bilerek yapılmadı.</summary>
+    /// <summary>Short CPU test (--cputest): only panel-closed was measured; panel steps were skipped on purpose.</summary>
     public bool CpuOnly { get; init; }
 
-    /// <summary>İlk ölçülen açılış, bu süreçte panelin ilk açılışı mı (soğuk açılış)?</summary>
+    /// <summary>Is the first measured open the first panel open in this process (cold open)?</summary>
     public bool FirstOpenIsCold { get; init; }
 
-    /// <summary>Panel başlangıçta ekran dışında bir kez çizildi (uygulamanın normal davranışı); ilk açılış ısınmış olur.</summary>
+    /// <summary>The panel was drawn once off-screen at startup (the app's normal behavior), so the first open is warm.</summary>
     public bool PanelPrewarmed { get; init; }
     public double FullScreenMinutes { get; init; }
     public long DroppedTicks { get; init; }
     public long FailedTicks { get; init; }
     public string? LastError { get; init; }
 
-    /// <summary>Veritabanındaki en uzun kesintisiz kayıt (saat). Null = veritabanı okunamadı.</summary>
+    /// <summary>Longest uninterrupted recording in the database (hours). Null = the database could not be read.</summary>
     public double? LongestRunHours { get; init; }
 
-    /// <summary>İlk ve son ham örnek arası süre (saat); 24 saatlik boyut payını hesaplamak için.</summary>
+    /// <summary>Time between the first and last raw sample (hours); used to compute the 24-hour size share.</summary>
     public double RawSpanHours { get; init; }
 
-    /// <summary>Veritabanı dosyalarının (db + wal + shm) toplam boyutu.</summary>
+    /// <summary>Total size of the database files (db + wal + shm).</summary>
     public double DatabaseMb { get; init; }
 
-    /// <summary>NVMe sağlık okuması (null = denenmedi; boş = disk okunamadı).</summary>
+    /// <summary>NVMe health read (null = not tried; empty = no disk could be read).</summary>
     public IReadOnlyList<Health.DiskSnapshot>? Disks { get; init; }
 
-    /// <summary>Disk okunamadıysa nedenleri (disk numarası, veri yolu, Windows hata kodu; kişisel bilgi yok).</summary>
+    /// <summary>Why disks could not be read (disk number, bus, Windows error code; no personal data).</summary>
     public IReadOnlyList<string> DiskNotes { get; init; } = [];
 
-    /// <summary>Panel kapalı dönemdeki bileşen süreleri.</summary>
+    /// <summary>Component durations in the panel-closed phase.</summary>
     public ComponentTimings? Timings { get; init; }
 
-    /// <summary>Panel açık dönemdeki bileşen süreleri (panel yenileme dahil).</summary>
+    /// <summary>Component durations in the panel-open phase (panel refresh included).</summary>
     public ComponentTimings? OpenTimings { get; init; }
 }
 
 /// <summary>
-/// Öz testin ölçümlerini docs/PLAN.md'deki bütçe ve kabul kriterleriyle karşılaştırır ve paylaşılabilir
-/// bir rapor üretir. FPS gibi Vigilo'nun dışarıdan ölçemeyeceği şeyler "ölçülemedi" olarak açıkça yazılır.
+/// Compares the self-test measurements with the budget and acceptance criteria in docs/ARCHITECTURE.md and produces a
+/// shareable report. Things Vigilo cannot measure from outside, such as FPS, are explicitly reported as "ölçülemedi" (not measured).
 /// </summary>
 public static class SelfTestReport
 {
@@ -225,7 +225,7 @@ public static class SelfTestReport
         }
         else if (run < RequiredRunHours && input.RawSpanHours >= 1)
         {
-            // Bilgisayarı 24 saat açık bırakmak gerekmesin: veritabanı büyümesi eldeki kayıttan 24 saate oranlanır.
+            // No need to leave the PC on for 24 hours: database growth is extrapolated to 24 hours from the recording at hand.
             double estimate = input.DatabaseMb * RequiredRunHours / input.RawSpanHours;
             checks.Add(new("Veritabanı boyutu (24 saat, tahmini)", estimate < DatabaseBudgetMb ? CheckResult.Passed : CheckResult.Failed,
                 TrFormat.Number(input.RawSpanHours, 1) + " saatlik kayıttan oranlandı: 24 saat başına " + TrFormat.Number(estimate, 1)
@@ -238,7 +238,7 @@ public static class SelfTestReport
         }
         else
         {
-            // Ham kayıt 7 gün tutulduğu için toplam boyut 24 saati aşan veriyi de içerir; 24 saatlik pay hesaplanır.
+            // Raw data is kept for 7 days, so the total size also includes data older than 24 hours; the 24-hour share is computed.
             double perDay = input.DatabaseMb * RequiredRunHours / Math.Max(RequiredRunHours, input.RawSpanHours);
             checks.Add(new("24 saat kesintisiz kayıt", perDay < DatabaseBudgetMb ? CheckResult.Passed : CheckResult.Failed,
                 TrFormat.Number(run, 1) + " saat, veritabanı 24 saat başına " + TrFormat.Number(perDay, 1) + " MB (bütçe < 50 MB; toplam "
@@ -339,7 +339,7 @@ public static class SelfTestReport
         _ => " (panel daha önce açılmıştı, ilk açılış ölçülmedi)",
     };
 
-    /// <summary>En yavaş <see cref="MaxParts"/> parçayı yavaştan hızlıya yazar.</summary>
+    /// <summary>Writes the slowest <see cref="MaxParts"/> parts from slowest to fastest.</summary>
     private static void AppendParts(StringBuilder sb, string label, ComponentTimings t)
     {
         if (t.Parts.Count == 0)
@@ -366,8 +366,8 @@ public static class SelfTestReport
     private const int MaxParts = 6;
 
     /// <summary>
-    /// İşlemci süresi ölçüldüyse ona, yoksa duvar saatine göre sıralanır. Pratikte ya hepsi ölçülür
-    /// (Windows) ya hiçbiri, bu yüzden iki birim aynı sıralamada karışmaz.
+    /// Sorted by processor time if it was measured, otherwise by wall-clock time. In practice either all are measured
+    /// (Windows) or none, so the two units never mix in one ordering.
     /// </summary>
     private static double SortKey(PartTiming p) => double.IsNaN(p.CpuMs) ? p.Ms : p.CpuMs;
 
@@ -408,7 +408,7 @@ public static class SelfTestReport
 
     private static string Mb(double mb) => double.IsNaN(mb) ? TrFormat.Missing : TrFormat.Number(mb, 0) + " MB";
 
-    /// <summary>RAM: özel çalışma kümesi ölçülebildiyse ona, yoksa toplam çalışma kümesine göre.</summary>
+    /// <summary>RAM: by private working set if it could be measured, otherwise by total working set.</summary>
     private static SelfTestCheck Ram(string name, PhaseMeasurement phase, double budget)
     {
         bool hasPrivate = !double.IsNaN(phase.PeakPrivateWorkingSetMb);
@@ -434,7 +434,7 @@ public static class SelfTestReport
     }
 
     /// <summary>
-    /// Plan: panel ilk açılışta da 150 ms'nin altında. Karar en yavaş açılışa göre verilir; zaman aşımı varsa kalır.
+    /// Plan: the panel opens in under 150 ms even on the first open. The verdict uses the slowest open; a timeout fails it.
     /// </summary>
     private static SelfTestCheck PanelOpening(SelfTestInput input)
     {
@@ -467,8 +467,8 @@ public static class SelfTestReport
     }
 
     /// <summary>
-    /// Disk: sürecin mantıksal G/Ç yazması saate oranlanır. 60 dk'dan kısa ölçümde saatlik bakımın (rollup,
-    /// checkpoint) pencereye düşüp düşmemesi sonucu oynatır; bu yüzden bütçe aşımı orada uyarıdır.
+    /// Disk: the process's logical I/O writes extrapolated to an hour. In measurements shorter than 60 min, whether the
+    /// hourly maintenance (rollup, checkpoint) falls into the window swings the result, so exceeding the budget is only a warning there.
     /// </summary>
     private static SelfTestCheck Disk(PhaseMeasurement phase)
     {
@@ -504,7 +504,7 @@ public static class SelfTestReport
         string name = "Sensör: " + probe.Label;
         if (float.IsNaN(probe.Value))
         {
-            // Sınırlı modda CPU sıcaklığının okunmaması beklenen durum; hata değil uyarı.
+            // In limited mode CPU temperature is expected to be unreadable; a warning, not an error.
             return probe.NeedsFullAccess && access != SourceStatus.Full
                 ? new(name, CheckResult.Warning, "okunamadı (sınırlı mod; PawnIO ve yönetici yetkisi gerekir)")
                 : new(name, CheckResult.Failed, "bulunamadı veya okunamadı");
@@ -560,7 +560,7 @@ public static class SelfTestReport
     private static string Inv(double value) => value.ToString(CultureInfo.InvariantCulture);
 }
 
-/// <summary>Öz testte kontrol edilen sensörler ve makul aralıkları.</summary>
+/// <summary>Sensors checked in the self-test and their sane ranges.</summary>
 public static class SelfTestProbes
 {
     public static IReadOnlyList<SensorProbe> From(DashboardLayout layout, Sampling.ISeriesReader data)

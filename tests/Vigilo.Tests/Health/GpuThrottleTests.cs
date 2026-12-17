@@ -12,7 +12,7 @@ public sealed class GpuThrottleTests
     private const long Now = 1_767_225_600;
     private const int Window = 300;
 
-    /// <summary>300 örnek (2 sn); [slowFrom, slowFrom+slowCount) aralığında saat `slowClock`, kalanı 2500 MHz.</summary>
+    /// <summary>300 samples (2 s); clock is `slowClock` in [slowFrom, slowFrom+slowCount), 2500 MHz elsewhere.</summary>
     private static HealthInput Input(int slowFrom = 0, int slowCount = 0, float slowClock = 1500f, float load = 99f,
         float temp = 70f, float slowTemp = 70f, float power = 80f, float slowPower = 60f, bool withTemp = true)
     {
@@ -105,7 +105,7 @@ public sealed class GpuThrottleTests
     {
         var input = Input(100, 18);
         input.GpuClock[109] = float.NaN;
-        Assert.False(Run(new GpuThrottleRule(), input)!.Active); // 9 + 8 örnek, ikisi de < 20 sn
+        Assert.False(Run(new GpuThrottleRule(), input)!.Active); // 9 + 8 samples, both < 20 s
     }
 
     [Fact]
@@ -122,14 +122,14 @@ public sealed class GpuThrottleTests
         var shown = job.Run(db, Input(100, 30, slowTemp: 88f), new NotificationSettings(), new TimeOnly(14, 0));
 
         Assert.Empty(shown);
-        Assert.Empty(new HealthStore(db).Unnotified()); // gösterilmeyecek diye işaretlendi
+        Assert.Empty(new HealthStore(db).Unnotified()); // marked as not to be shown
         using var cmd = db.Connection.CreateCommand();
         cmd.CommandText = "SELECT COUNT(*), MIN(ts), MIN(end_ts) FROM events WHERE rule_key = 'throttling/gpu';";
         using var r = cmd.ExecuteReader();
         Assert.True(r.Read());
         Assert.Equal(1L, r.GetInt64(0));
-        Assert.Equal(Now - 600 + 200, r.GetInt64(1)); // gerçek başlangıç: 100. örnek
-        Assert.Equal(Now - 600 + 200 + 60, r.GetInt64(2)); // 30 örnek × 2 sn
+        Assert.Equal(Now - 600 + 200, r.GetInt64(1)); // real start: sample 100
+        Assert.Equal(Now - 600 + 200 + 60, r.GetInt64(2)); // 30 samples × 2 s
     }
 
     [Fact]
@@ -158,10 +158,10 @@ public sealed class GpuThrottleTests
         var input = Input(100, 10, slowTemp: 87f);
         for (int i = 105; i < Window; i++)
         {
-            input.Times[i] += 300; // 105. örnekten önce 5 dk duraklama
+            input.Times[i] += 300; // 5 min pause before sample 105
         }
 
-        Assert.False(Run(new GpuThrottleRule(), input)!.Active); // 5 + 5 örnek, ayrı koşular
+        Assert.False(Run(new GpuThrottleRule(), input)!.Active); // 5 + 5 samples, separate runs
     }
 
     [Fact]
@@ -205,9 +205,9 @@ public sealed class GpuThrottleTests
         }
 
         Step(Input(100, 30, slowTemp: 88f));
-        Step(Input(50, 30, slowTemp: 88f) with { NowUnix = Now + 600 }); // sürüyor: aynı bölüm
-        Step(Input() with { NowUnix = Now + 1200 }); // kapanır
-        Step(Input(10, 30, slowTemp: 88f) with { NowUnix = Now + 1800 }); // yeni bölüm
+        Step(Input(50, 30, slowTemp: 88f) with { NowUnix = Now + 600 }); // ongoing: same episode
+        Step(Input() with { NowUnix = Now + 1200 }); // closes
+        Step(Input(10, 30, slowTemp: 88f) with { NowUnix = Now + 1800 }); // new episode
         Assert.Equal(2, events.Count);
     }
 

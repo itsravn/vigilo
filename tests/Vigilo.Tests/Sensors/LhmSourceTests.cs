@@ -49,7 +49,7 @@ public sealed class LhmSourceTests
     public void PawnIO_veya_yonetici_yoksa_sinirli_moda_duser_ve_cokmez(bool pawnIo, bool elevated)
     {
         var (host, cpu, _) = Machine();
-        // PawnIO yoksa LHM CPU sıcaklığını null döndürür.
+        // Without PawnIO, LHM returns null for CPU temperature.
         cpu.SensorList[1].Value = null;
         using var source = Source(host, pawnIo, elevated);
 
@@ -157,7 +157,7 @@ public sealed class LhmSourceTests
         using var source = Source(host);
         source.Open();
         var readings = new SensorReading[source.Sensors.Count];
-        source.Poll(readings); // ısınma
+        source.Poll(readings); // warm-up
 
         long before = GC.GetAllocatedBytesForCurrentThread();
         for (int i = 0; i < 1000; i++)
@@ -229,7 +229,7 @@ public sealed class LhmSourceTests
         var sub = cpu.AddSub(new FakeHardware("/amdcpu/0/ccd/0", "CCD 0", HardwareType.Cpu));
         using var source = Source(host, pawnIo: false);
         source.Open();
-        Assert.Equal(0, cpu.UpdateCount); // açılıştaki ısıtma turu da CPU'yu atlar
+        Assert.Equal(0, cpu.UpdateCount); // the warm-up round at open skips the CPU too
         Assert.Equal(0, sub.UpdateCount);
         int gpuUpdatesAfterOpen = gpu.UpdateCount;
         var readings = new SensorReading[source.Sensors.Count];
@@ -240,7 +240,7 @@ public sealed class LhmSourceTests
         Assert.Equal(0, cpu.UpdateCount);
         Assert.Equal(0, sub.UpdateCount);
         Assert.Equal(gpuUpdatesAfterOpen + 2, gpu.UpdateCount);
-        Assert.False(readings[0].IsAvailable); // CPU Total: yük PDH'den gelir
+        Assert.False(readings[0].IsAvailable); // CPU Total: load comes from PDH
         Assert.Equal(61f, readings[2].Value);
         Assert.DoesNotContain(source.UpdateTimings(), t => t.Name == "AMD Ryzen 7 7800X3D");
     }

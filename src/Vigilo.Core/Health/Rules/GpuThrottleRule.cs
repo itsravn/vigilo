@@ -4,18 +4,19 @@ using Vigilo.Core.Dashboard;
 namespace Vigilo.Core.Health.Rules;
 
 /// <summary>
-/// GPU throttling sezgisi (kesin değil; sürücü nedeni bildirmez):
-/// - "Normal saat": yük ≥ %90 iken görülen saatlerin 90. yüzdeliği. Uygulama açık kaldıkça en yüksek değer hatırlanır;
-///   böylece pencerenin tamamı yavaşlamış olsa da karşılaştırma yapılabilir (yeniden başlatınca sıfırlanır). Bu yüzden
-///   pile veya sessiz güç profiline geçmek de yavaşlama olarak kaydedilir; eşikler dizüstünde gerçek veriyle
-///   ayarlanmalıdır.
-/// - Olay: yük ≥ %90 iken saat normalin %85'inin altında ve bu en az 20 sn kesintisiz sürmüş. NaN, 0 saat veya
-///   örnekler arasında boşluk (duraklatma, uyku) koşuyu böler.
-/// - Olası neden: sıcaklık ≥ 83 °C ise ısınma; değilse ortalama güç, yük altında görülen gücün (95. yüzdelik, en
-///   yükseği hatırlanır) %95'ine dayanmışsa güç sınırı; ikisi de değilse belirsiz.
-/// - Yalnızca kayıt içindir: önem Bilgi, bildirim eşiği Uyarı olduğu için gösterilmez. Olay gerçek başlangıç ve bitiş
-///   zamanıyla kaydedilir. Yavaşlamasız ilk turda kapanır; bir sonraki bölüm yeni olaydır. Ardışık iki turun ikisinde de
-///   yavaşlama varsa tek bölüm sayılır; iki pencerenin sınırına bölünen kısa bir bölüm (ör. 12 + 12 sn) yakalanmaz.
+/// GPU throttling heuristic (not exact; the driver does not report the reason):
+/// - "Normal clock": the 90th percentile of clocks seen at load ≥ 90 %. The highest value is remembered while the app
+///   runs, so the comparison still works if the whole window is throttled (reset on restart). Because of this, switching
+///   to battery or a quiet power profile is also recorded as throttling; thresholds should be tuned with real data on
+///   laptops.
+/// - Event: at load ≥ 90 % the clock stays below 85 % of normal for at least 20 s without interruption. NaN, a 0 clock
+///   or a gap between samples (pause, sleep) breaks the run.
+/// - Likely cause: thermal if temperature ≥ 83 °C; otherwise power limit if average power is at 95 % of the power seen
+///   under load (95th percentile, highest remembered); unknown if neither.
+/// - Recording only: severity is Info and the notification threshold is Warning, so it is not shown. The event is
+///   recorded with its real start and end. It closes on the first round without throttling; the next episode is a new
+///   event. If two consecutive rounds both throttle it counts as one episode; a short episode split across two windows
+///   (e.g. 12 + 12 s) is not caught.
 /// </summary>
 public sealed class GpuThrottleRule : IHealthRule
 {
@@ -30,10 +31,10 @@ public sealed class GpuThrottleRule : IHealthRule
     private float _normalClock = float.NaN;
     private float _maxPower = float.NaN;
 
-    /// <summary>Şu ana kadar öğrenilen normal saat (MHz); henüz yoksa NaN.</summary>
+    /// <summary>Normal clock learned so far (MHz); NaN if not yet known.</summary>
     public float NormalClock => _normalClock;
 
-    /// <summary>Yük altında öğrenilen güç (W); henüz yoksa NaN.</summary>
+    /// <summary>Power learned under load (W); NaN if not yet known.</summary>
     public float MaxPower => _maxPower;
 
     public void Evaluate(HealthInput input, List<HealthFinding> output)
@@ -54,7 +55,7 @@ public sealed class GpuThrottleRule : IHealthRule
         Learn(load, clock, power, n);
         if (float.IsNaN(_normalClock))
         {
-            return; // henüz yük altında yeterli örnek görülmedi
+            return; // not enough samples seen under load yet
         }
 
         long step = Step(times, n);
@@ -64,10 +65,10 @@ public sealed class GpuThrottleRule : IHealthRule
         {
             if (i > 0 && i < n && times[i] - times[i - 1] > 2 * step)
             {
-                Close(i); // zaman boşluğu
+                Close(i); // time gap
             }
 
-            // NaN karşılaştırmaları false olduğu için okunamayan örnek de koşuyu böler.
+            // NaN comparisons are false, so an unreadable sample also breaks the run.
             bool slow = i < n && load[i] >= HighLoad && clock[i] > 0 && clock[i] < limit;
             if (slow)
             {
@@ -141,7 +142,7 @@ public sealed class GpuThrottleRule : IHealthRule
         });
     }
 
-    /// <summary>Örnekleme aralığı: ardışık farkların medyanı (boşluklar ortalamayı şişirmesin diye).</summary>
+    /// <summary>Sampling interval: the median of consecutive differences (so gaps do not inflate the average).</summary>
     private static long Step(long[] times, int n)
     {
         if (n < 2)
@@ -167,7 +168,7 @@ public sealed class GpuThrottleRule : IHealthRule
         {
             if (!(load[i] >= HighLoad))
             {
-                continue; // NaN yük de elenir
+                continue; // NaN load is filtered out too
             }
 
             if (clock[i] > 0)
@@ -182,7 +183,7 @@ public sealed class GpuThrottleRule : IHealthRule
         }
 
         _normalClock = KeepHigher(_normalClock, clocks, 0.9);
-        _maxPower = KeepHigher(_maxPower, powers, 0.95); // tek örneklik sıçrama öğrenilmez
+        _maxPower = KeepHigher(_maxPower, powers, 0.95); // a single-sample spike is not learned
     }
 
     private static float KeepHigher(float current, List<float> values, double quantile)

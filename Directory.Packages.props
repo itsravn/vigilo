@@ -1,7 +1,7 @@
 <Project>
-  <!-- Sürümler sabittir. Yükseltme yalnızca bilinçli olarak ve nedeni yazılarak yapılır. -->
+  <!-- Versions are pinned. Upgrades are deliberate and come with a written reason. -->
   <ItemGroup>
-    <!-- 0.9.6: son kararlı sürüm (Şubat 2026), PawnIO kullanır, eski çekirdek sürücüsünü paketlemez (bkz. ci.yml taraması). -->
+    <!-- 0.9.6: latest stable release (February 2026), uses PawnIO and does not ship the old kernel driver (see the ci.yml scan). -->
     <PackageVersion Include="LibreHardwareMonitorLib" Version="0.9.6" />
     <PackageVersion Include="H.NotifyIcon.Wpf" Version="2.4.1" />
     <PackageVersion Include="Microsoft.Data.Sqlite" Version="10.0.16" />

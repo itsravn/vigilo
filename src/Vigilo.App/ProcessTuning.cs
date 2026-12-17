@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 
 namespace Vigilo.App;
 
-/// <summary>Planın uygulama kuralları: süreç önceliği BelowNormal, Windows 11'de EcoQoS (Efficiency Mode).</summary>
+/// <summary>Process rules from the plan: BelowNormal process priority, EcoQoS (Efficiency Mode) on Windows 11.</summary>
 internal static partial class ProcessTuning
 {
     private const int ProcessPowerThrottling = 4; // PROCESS_INFORMATION_CLASS.ProcessPowerThrottling
@@ -21,9 +21,9 @@ internal static partial class ProcessTuning
     public static void ApplyBackgroundMode() => SetBackgroundMode(true);
 
     /// <summary>
-    /// Panel açıkken kullanıcı etkileşimdedir: Windows'un ön plandaki uygulamalara yaptığı gibi verimlilik
-    /// modu ve düşük öncelik kaldırılır, panel kapanınca geri konur. Verimlilik modunda arayüz iş parçacığı
-    /// düşük saat hızında verimlilik çekirdeklerinde çalıştığı için panelin açılışı uzuyordu.
+    /// While the panel is open the user is interacting: like Windows does for foreground apps, efficiency mode and low
+    /// priority are lifted, and restored when the panel closes. In efficiency mode the UI thread ran on efficiency cores
+    /// at a low clock, which made the panel slow to open.
     /// </summary>
     public static void SetBackgroundMode(bool background)
     {
@@ -32,8 +32,8 @@ internal static partial class ProcessTuning
             using var self = Process.GetCurrentProcess();
             self.PriorityClass = background ? ProcessPriorityClass.BelowNormal : ProcessPriorityClass.Normal;
 
-            // EcoQoS: ExecutionSpeed bitini ControlMask'te açıp StateMask'te açmak verimlilik modunu açar,
-            // StateMask'te kapatmak açıkça kapatır.
+            // EcoQoS: setting the ExecutionSpeed bit in ControlMask and in StateMask turns efficiency mode on;
+            // clearing it in StateMask turns it off explicitly.
             var state = new PowerThrottlingState
             {
                 Version = PowerThrottlingCurrentVersion,
@@ -43,7 +43,7 @@ internal static partial class ProcessTuning
             _ = SetProcessInformation(
                 self.Handle, ProcessPowerThrottling, ref state, (uint)Marshal.SizeOf<PowerThrottlingState>());
         }
-#pragma warning disable CA1031 // Öncelik değiştirilemezse yalnızca biraz yavaş/hızlı çalışır; çökmemeli.
+#pragma warning disable CA1031 // If the priority cannot be changed it just runs a little slower/faster; must not crash.
         catch (Exception)
 #pragma warning restore CA1031
         {

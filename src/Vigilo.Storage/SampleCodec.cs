@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 
 namespace Vigilo.Storage;
 
-/// <summary>Örnek satırlarının BLOB biçimi: little-endian float32 ve int64 dizileri.</summary>
+/// <summary>BLOB format of sample rows: little-endian float32 and int64 arrays.</summary>
 internal static class SampleCodec
 {
     public static byte[] EncodeFloats(ReadOnlySpan<float> values)

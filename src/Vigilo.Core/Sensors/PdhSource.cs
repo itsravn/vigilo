@@ -4,8 +4,8 @@ using System.Runtime.Versioning;
 namespace Vigilo.Core.Sensors;
 
 /// <summary>
-/// Windows performans sayaçları (PDH). CPU yükü, disk ve ağ hızları gibi yüzde/hız değerlerini
-/// sürücü gerektirmeden ve çok ucuza okur.
+/// Windows performance counters (PDH). Reads percentage/rate values such as CPU load and disk speeds
+/// very cheaply, without a driver.
 /// </summary>
 [SupportedOSPlatform("windows")]
 public sealed unsafe class PdhSource : ISensorSource
@@ -31,7 +31,7 @@ public sealed unsafe class PdhSource : ISensorSource
             new("pdh/disk/read", HardwareKind.Storage, "Diskler (PDH)", SensorKind.Throughput, "Okuma", "B/s")),
         new(@"\PhysicalDisk(_Total)\Disk Write Bytes/sec", Combine.Single,
             new("pdh/disk/write", HardwareKind.Storage, "Diskler (PDH)", SensorKind.Throughput, "Yazma", "B/s")),
-        // Ağ sayaçları burada değil: PDH'nin Network Interface nesnesi turun en pahalı parçasıydı (bkz. NetSource).
+        // Network counters are not here: PDH's Network Interface object was the most expensive part of the round (see NetSource).
     ];
 
     private readonly SensorInfo[] _infos;
@@ -69,7 +69,7 @@ public sealed unsafe class PdhSource : ISensorSource
         {
             rc = PdhNative.PdhOpenQuery(null, 0, out _query);
         }
-#pragma warning disable CA1031 // pdh.dll yüklenemezse kaynak kullanılamaz olur, uygulama çökmez.
+#pragma warning disable CA1031 // If pdh.dll cannot be loaded the source becomes unavailable; the app does not crash.
         catch (Exception ex)
 #pragma warning restore CA1031
         {
@@ -100,7 +100,7 @@ public sealed unsafe class PdhSource : ISensorSource
         _arrayBufferBytes = InitialArrayBufferBytes;
         _arrayBuffer = NativeMemory.Alloc(_arrayBufferBytes);
 
-        // Hız sayaçları iki örnek ister; ilkini burada alıyoruz.
+        // Rate counters need two samples; we take the first one here.
         _ = PdhNative.PdhCollectQueryData(_query);
 
         if (failed == Definitions.Length)
@@ -209,7 +209,7 @@ public sealed unsafe class PdhSource : ISensorSource
 
         if (rc == PdhNative.PdhMoreData)
         {
-            // Nadir: arayüz sayısı arttı. Tamponu bir kez büyütüp sonraki örneklerde yeniden kullanıyoruz.
+            // Rare: the number of interfaces grew. We grow the buffer once and reuse it for later samples.
             _arrayBuffer = NativeMemory.Realloc(_arrayBuffer, size);
             _arrayBufferBytes = size;
             rc = PdhNative.PdhGetFormattedCounterArray(

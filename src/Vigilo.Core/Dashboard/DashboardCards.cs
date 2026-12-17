@@ -1,7 +1,7 @@
 using Vigilo.Core.Sampling;
 namespace Vigilo.Core.Dashboard;
 
-/// <summary>Panelde bir kart. Series = mini grafiğin sensör indeksi; ölçek SeriesMin–SeriesMax (NaN = otomatik).</summary>
+/// <summary>One card in the panel. Series = sensor index of the mini chart; scale SeriesMin–SeriesMax (NaN = automatic).</summary>
 public sealed record DashboardCard(
     string Title,
     string Corner,
@@ -13,7 +13,7 @@ public sealed record DashboardCard(
     float SeriesMax,
     bool Warm);
 
-/// <summary>Kartların metinlerini üretir. UI yalnızca bu metinleri çizer; biçim kuralları burada ve testlidir.</summary>
+/// <summary>Builds the card texts. The UI only draws these texts; formatting rules live here and are tested.</summary>
 public static class DashboardCards
 {
     private const double BytesToMbit = 8.0 / 1_000_000.0;
@@ -91,7 +91,7 @@ public static class DashboardCards
             100,
             false);
 
-        // Ağ (PDH B/s → Mbit/s)
+        // Network (PDH B/s → Mbit/s)
         float down = L(layout.NetDown);
         float up = L(layout.NetUp);
         var net = new DashboardCard(

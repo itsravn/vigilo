@@ -14,7 +14,7 @@ public sealed class RuleTests
 
     internal static readonly HealthSensors Sensors = new(0, 1, 2, "/ram/load/0", "/vmem/load/0", "/gpu-nvidia/0/load/0", "RTX 4050");
 
-    /// <summary>İlk `high` örnek `highValue`, kalanı `lowValue`.</summary>
+    /// <summary>The first `high` samples are `highValue`, the rest `lowValue`.</summary>
     internal static float[] Series(int high, float highValue, float lowValue = 40f, int length = Window)
     {
         var values = new float[length];
@@ -89,8 +89,8 @@ public sealed class RuleTests
     }
 
     [Theory]
-    [InlineData(300, false)] // kullanıcı 5 dk önce dokundu
-    [InlineData(900, true)]  // tam ekran (film) açık
+    [InlineData(300, false)] // user touched it 5 min ago
+    [InlineData(900, true)]  // fullscreen (movie) open
     public void Kullanici_basindaysa_veya_tam_ekranda_uyari_yok(double idle, bool fullScreen)
     {
         var f = Run(new IdleLoadRule(), Input(gpu: Series(Window, 80f), idle: idle, fullScreen: fullScreen));
@@ -126,7 +126,7 @@ public sealed class RuleTests
         Assert.Equal(2, s.GpuLoad);
         Assert.Equal("RTX 4070", s.GpuName);
         Assert.Equal(TestSensors.GpuLoad.Id, s.GpuKey);
-        Assert.Null(s.GpuTempKey); // sıcaklık sensörü yok
+        Assert.Null(s.GpuTempKey); // no temperature sensor
     }
 
     [Fact]
@@ -157,7 +157,7 @@ public sealed class RuleTests
     {
         var ring = new RingBuffer(10);
         ring.Initialize([TestSensors.GpuLoad]);
-        ring.OnSample(Now - 7200, [new SensorReading(99)], [true]); // duraklatmadan önce
+        ring.OnSample(Now - 7200, [new SensorReading(99)], [true]); // before the pause
         ring.OnSample(Now - 601, [new SensorReading(98)], [true]);
         ring.OnSample(Now - 600, [new SensorReading(1)], [true]);
         ring.OnSample(Now - 2, [new SensorReading(2)], [true]);

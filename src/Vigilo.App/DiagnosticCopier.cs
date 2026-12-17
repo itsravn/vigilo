@@ -9,9 +9,9 @@ using Vigilo.Core.Sampling;
 namespace Vigilo.App;
 
 /// <summary>
-/// "Tanı verisini kopyala": son 10 dakikanın özetini ve en çok kaynak kullanan işlemleri panoya yazar.
-/// İşlem ölçümü 1 sn sürdüğü için arka planda yapılır; pano UI (STA) iş parçacığında yazılır.
-/// Metin yalnızca veri içerir; kullanıcı adı, bilgisayar adı ve hazır soru yoktur.
+/// "Copy diagnostics": copies a summary of the last 10 minutes and the top resource-using processes to the clipboard.
+/// Measuring processes takes 1 s, so it runs in the background; the clipboard is written on the UI (STA) thread.
+/// The text contains data only; no user name, machine name or canned question.
 /// </summary>
 internal sealed class DiagnosticCopier(Dispatcher dispatcher, RingBuffer ring, Func<DashboardLayout> layout, Func<string> access)
 {
@@ -20,12 +20,12 @@ internal sealed class DiagnosticCopier(Dispatcher dispatcher, RingBuffer ring, F
     private static readonly TimeSpan ProcessWindow = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan ClipboardRetry = TimeSpan.FromMilliseconds(150);
 
-    // Yalnızca UI iş parçacığında okunur/yazılır.
+    // Read/written only on the UI thread.
     private readonly List<Action<bool>> _waiting = [];
 
     /// <summary>
-    /// Kopyalamayı başlatır. Zaten sürüyorsa yeni bir ölçüm başlatmaz; <paramref name="completed"/> sürenin sonunda
-    /// onunla birlikte çağrılır. UI iş parçacığından çağrılmalıdır.
+    /// Starts copying. If one is already running, no new measurement starts; <paramref name="completed"/> is called
+    /// together with it when it finishes. Must be called from the UI thread.
     /// </summary>
     public void Start(Action<bool> completed)
     {
@@ -42,7 +42,7 @@ internal sealed class DiagnosticCopier(Dispatcher dispatcher, RingBuffer ring, F
             {
                 text = BuildText();
             }
-#pragma warning disable CA1031 // Tanı metni üretilemezse uygulama çökmemeli; kullanıcıya "Kopyalanamadı" gösterilir.
+#pragma warning disable CA1031 // If the diagnostic text cannot be built the app must not crash; the user sees "Kopyalanamadı" (copy failed).
             catch (Exception)
 #pragma warning restore CA1031
             {
@@ -70,8 +70,8 @@ internal sealed class DiagnosticCopier(Dispatcher dispatcher, RingBuffer ring, F
     }
 
     /// <summary>
-    /// Pano başka bir uygulamada kısa süre kilitli olabilir. WPF zaten içeride birkaç kez dener; biz UI'yi
-    /// uyutmadan, zamanlayıcıyla birkaç kez daha deneriz.
+    /// The clipboard can be locked briefly by another app. WPF already retries a few times internally; we retry a few
+    /// more times with a timer, without blocking the UI.
     /// </summary>
     private void SetClipboard(string text, int attemptsLeft)
     {
@@ -140,7 +140,7 @@ internal sealed class DiagnosticCopier(Dispatcher dispatcher, RingBuffer ring, F
             }
             catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or NotSupportedException)
             {
-                // Erişim reddedilen (korumalı) veya bu arada kapanan işlem: atlanır.
+                // Access denied (protected) or a process that exited meanwhile: skipped.
             }
             finally
             {

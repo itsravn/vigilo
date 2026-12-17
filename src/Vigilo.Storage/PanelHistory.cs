@@ -4,7 +4,7 @@ using Vigilo.Core.Sessions;
 
 namespace Vigilo.Storage;
 
-/// <summary>Panelin "Geçmiş" görünümündeki zaman aralıkları.</summary>
+/// <summary>Time ranges of the panel's "Geçmiş" (History) view.</summary>
 public enum HistoryRange
 {
     Day,
@@ -12,21 +12,21 @@ public enum HistoryRange
     Month,
 }
 
-/// <summary>Bir grafiğin seyreltilmiş değerleri: eşit zaman kovaları, eskiden yeniye; verisiz kova NaN.</summary>
+/// <summary>Downsampled values of one chart: equal time buckets, oldest first; NaN for buckets without data.</summary>
 public sealed record HistorySeries(string? Key, float[] Values, float Peak)
 {
     public bool HasData => !float.IsNaN(Peak);
 }
 
-/// <summary>Geçmiş görünümünün tek seferde yüklenen verisi.</summary>
+/// <summary>Data of the history view, loaded in one go.</summary>
 public sealed record PanelHistoryData(
     IReadOnlyList<HistorySeries> Series,
     IReadOnlyList<SessionSummary> Sessions,
     IReadOnlyList<HealthEvent> Events);
 
 /// <summary>
-/// Geçmiş görünümünün sorguları. Panel açıkken, kullanıcı görünümü açınca bir kez ve UI dışında çalışır
-/// (salt okunur bağlantı); örnekleme döngüsüne dokunmaz.
+/// History view queries. Run once off the UI thread when the user opens the view while the panel is open
+/// (read-only connection); never touches the sampling loop.
 /// </summary>
 public static class PanelHistory
 {
@@ -34,7 +34,7 @@ public static class PanelHistory
     public const int SessionLimit = 5;
     public const int EventLimit = 50;
 
-    /// <summary>Olaylar her zaman son 30 günden listelenir (aralık seçiminden bağımsız).</summary>
+    /// <summary>Events are always listed from the last 30 days (independent of the selected range).</summary>
     public static readonly TimeSpan EventWindow = TimeSpan.FromDays(30);
 
     public static TimeSpan Span(HistoryRange range) => range switch
@@ -44,7 +44,7 @@ public static class PanelHistory
         _ => TimeSpan.FromHours(24),
     };
 
-    /// <param name="keys">Grafik başına sensör anahtarı; null olan grafik boş döner.</param>
+    /// <param name="keys">Sensor key per chart; a chart with null comes back empty.</param>
     public static PanelHistoryData Load(SqliteConnection connection, IReadOnlyList<string?> keys, HistoryRange range, long nowUnix, RetentionPolicy policy)
     {
         ArgumentNullException.ThrowIfNull(connection);
@@ -65,8 +65,8 @@ public static class PanelHistory
     }
 
     /// <summary>
-    /// Noktaları sabit sayıda eşit kovaya dağıtır (kova ortalaması; boş kova NaN ki grafikte boşluk görünsün).
-    /// Peak: aralıktaki en yüksek değer (kova ortalamasında kaybolmasın diye ayrıca).
+    /// Distributes points into a fixed number of equal buckets (bucket average; empty buckets are NaN so the chart shows a gap).
+    /// Peak: the highest value in the range (kept separately so it is not lost in the bucket average).
     /// </summary>
     public static (float[] Values, float Peak) Bucket(IReadOnlyList<HistoryPoint> points, long fromUnix, long toUnix, int buckets)
     {

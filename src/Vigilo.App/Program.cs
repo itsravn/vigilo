@@ -20,8 +20,8 @@ internal static class Program
             return Autostart.RunElevatedCommand(args);
         }
 
-        // --selftest [dakika]: uygulamayı açar ve 30 sn sonra öz testi başlatır.
-        // --cputest [dakika]: kısa test; yalnız panel kapalı CPU/RAM/disk (varsayılan 3 dk), panel adımları yok.
+        // --selftest [minutes]: starts the app and begins the self-test after 30 s.
+        // --cputest [minutes]: short test; panel-closed CPU/RAM/disk only (default 3 min), no panel steps.
         int st = Array.FindIndex(args, a => string.Equals(a, "--selftest", StringComparison.OrdinalIgnoreCase));
         int ct = Array.FindIndex(args, a => string.Equals(a, "--cputest", StringComparison.OrdinalIgnoreCase));
         if (st >= 0 || ct >= 0)
@@ -32,10 +32,10 @@ internal static class Program
                 ? m
                 : cpuOnly ? SelfTest.SelfTestRunner.DefaultCpuOnlyMinutes : SelfTest.SelfTestRunner.DefaultClosedMinutes;
             int expected = cpuOnly ? minutes + 1 : minutes + 3;
-            // Isınma + ölçüm + panel aşamaları + tam ekran beklemesi için pay; aşılırsa bekçi testi kapatır.
+            // Headroom for warm-up + measurement + panel phases + waiting for fullscreen; if exceeded, the watchdog ends the test.
             SelfTest.SelfTestWatchdog.Start(TimeSpan.FromMinutes(minutes + 12));
             SelfTest.SelfTestWatchdog.Step("Vigilo " + (cpuOnly ? "kısa CPU testi" : "öz test") + " başlatılıyor (~" + expected + " dk). Bu pencereyi kapatma; her 30 sn'de durum yazılacak.");
-            // --no-nvml: tanı deneyi; ekran kartı okumasının CPU maliyetinin NVML'den gelip gelmediğini ölçmek için.
+            // --no-nvml: diagnostic experiment; measures whether the CPU cost of reading the GPU comes from NVML.
             bool noNvml = Array.Exists(args, a => string.Equals(a, "--no-nvml", StringComparison.OrdinalIgnoreCase));
             return TrayApp.Run(minutes, cpuOnly, noNvml);
         }

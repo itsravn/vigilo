@@ -3,8 +3,8 @@ using Vigilo.Core.Sensors;
 namespace Vigilo.Core.Sampling;
 
 /// <summary>
-/// Hangi sensörlerin diske kaydedileceğine karar verir. Disk bütçesi (&lt; 2 MB/saat) yüzünden
-/// çekirdek/iş parçacığı başına sensörler kaydedilmez; bunlar yalnızca bellekteki RingBuffer'da durur.
+/// Decides which sensors are recorded to disk. Because of the disk budget (&lt; 2 MB/hour), per-core/per-thread
+/// sensors are not recorded; they live only in the in-memory RingBuffer.
 /// </summary>
 public static class RecordingFilter
 {

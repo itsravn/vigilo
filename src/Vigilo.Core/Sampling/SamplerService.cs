@@ -4,12 +4,12 @@ using Vigilo.Core.Sensors;
 
 namespace Vigilo.Core.Sampling;
 
-/// <summary>Bir kaynağın hangi aralıkla okunacağı. Örneğin hızlı kademe 2 sn, yavaş kademe 3600 sn.</summary>
+/// <summary>How often a source is read. For example 2 s for the fast tier, 3600 s for the slow tier.</summary>
 public sealed record SourceRegistration(ISensorSource Source, TimeSpan Interval);
 
 /// <summary>
-/// Kaynakları kendi düşük öncelikli iş parçacığında, zamanlayıcıyla okur ve alıcılara dağıtır.
-/// Tick() içinde bellek ayırma, LINQ, async yoktur; tüm diziler Open()'da ayrılır.
+/// Reads the sources on its own low-priority thread with a timer and hands the values to the sinks.
+/// No allocation, LINQ or async inside Tick(); all arrays are allocated in Open().
 /// </summary>
 public sealed class SamplerService : IDisposable
 {
@@ -20,7 +20,7 @@ public sealed class SamplerService : IDisposable
     private readonly ManualResetEventSlim _stop = new(false);
 
     private int[] _offsets = [];
-    private long[] _nextDue = []; // monoton zaman damgası (TimeProvider.GetTimestamp)
+    private long[] _nextDue = []; // monotonic timestamp (TimeProvider.GetTimestamp)
     private SensorReading[] _readings = [];
     private bool[] _updated = [];
     private SensorInfo[] _catalog = [];
@@ -44,17 +44,17 @@ public sealed class SamplerService : IDisposable
         _tick = tick;
     }
 
-    /// <summary>Tüm kaynakların sensörleri, kaynak sırasıyla art arda.</summary>
+    /// <summary>Sensors of all sources, back to back in source order.</summary>
     public IReadOnlyList<SensorInfo> Sensors => _catalog;
 
     private long _lastTickUnix;
 
-    /// <summary>Son tamamlanan tikin zamanı (Unix saniye). Hiç tik yoksa 0.</summary>
+    /// <summary>Time of the last completed tick (Unix seconds). 0 if there has been no tick.</summary>
     public long LastTickUnix => Interlocked.Read(ref _lastTickUnix);
 
     private volatile bool _paused;
 
-    /// <summary>Duraklatıldığında arka plan döngüsü örnek almaz; alıcılara da bir şey gitmez.</summary>
+    /// <summary>While paused, the background loop takes no samples and nothing goes to the sinks.</summary>
     public bool Paused
     {
         get => _paused;
@@ -66,7 +66,7 @@ public sealed class SamplerService : IDisposable
     private long[] _sourceMaxCycles = [];
     private long _maxTickCycles;
 
-    /// <summary>Her kaynağın son sıfırlamadan beri en uzun Poll süresi (öz test tanısı). Bellek ayırır; UI'dan çağrılır.</summary>
+    /// <summary>Longest Poll time of each source since the last reset (self-test diagnostics). Allocates; called from the UI.</summary>
     public IReadOnlyList<(string Name, TimeSpan Max, long MaxCycles)> SourceTimings()
     {
         var max = _sourceMaxTicks;
@@ -80,10 +80,10 @@ public sealed class SamplerService : IDisposable
         return list;
     }
 
-    /// <summary>Son sıfırlamadan beri en uzun tik süresi (öz test tanısı; Stopwatch ile, bellek ayırmadan).</summary>
+    /// <summary>Longest tick time since the last reset (self-test diagnostics; with Stopwatch, no allocation).</summary>
     public TimeSpan MaxTickDuration => Stopwatch.GetElapsedTime(0, Interlocked.Read(ref _maxTickTicks));
 
-    /// <summary>Son sıfırlamadan beri bir tikin en çok harcadığı işlemci döngüsü (bekleme sayılmaz).</summary>
+    /// <summary>Most processor cycles a tick has spent since the last reset (waiting not counted).</summary>
     public long MaxTickCycles => Volatile.Read(ref _maxTickCycles);
 
     public void ResetDiagnostics()
@@ -94,10 +94,10 @@ public sealed class SamplerService : IDisposable
         Volatile.Write(ref _maxTickCycles, 0);
     }
 
-    /// <summary>Bir kaynağın veya alıcının fırlattığı son hata. Örnekleme durmaz.</summary>
+    /// <summary>The last error thrown by a source or sink. Sampling does not stop.</summary>
     public string? LastError => Volatile.Read(ref _lastError);
 
-    /// <summary>Kaynakları açar, kataloğu kurar ve alıcıları hazırlar. İstisna fırlatmaz (kaynak sözleşmesi).</summary>
+    /// <summary>Opens the sources, builds the catalog and prepares the sinks. Does not throw (source contract).</summary>
     public void Open()
     {
         if (_opened)
@@ -131,7 +131,7 @@ public sealed class SamplerService : IDisposable
         _opened = true;
     }
 
-    /// <summary>Tek bir örnekleme turu. Testler doğrudan çağırır; iş parçacığı döngüsü de bunu çağırır.</summary>
+    /// <summary>A single sampling round. Tests call it directly; the thread loop calls it too.</summary>
     public void Tick()
     {
         if (!_opened)
@@ -139,8 +139,8 @@ public sealed class SamplerService : IDisposable
             throw new InvalidOperationException("Önce Open() çağrılmalı.");
         }
 
-        // Duvar saati yalnızca örneğin zaman damgası içindir; vade hesabı monoton saatle yapılır,
-        // böylece saat geri alınınca kaynaklar okunmadan kalmaz.
+        // Wall-clock time is only used for the sample timestamp; due times are computed with the monotonic clock,
+        // so sources keep being read when the clock is set back.
         long unixNow = _time.GetUtcNow().ToUnixTimeSeconds();
         long now = _time.GetTimestamp();
         Array.Clear(_updated);
@@ -163,7 +163,7 @@ public sealed class SamplerService : IDisposable
             {
                 written = registration.Source.Poll(slice);
             }
-#pragma warning disable CA1031 // Sözleşmeyi bozan bir kaynak yalnızca kendi değerlerini kaybeder.
+#pragma warning disable CA1031 // A source that breaks the contract only loses its own values.
             catch (Exception ex)
 #pragma warning restore CA1031
             {
@@ -189,7 +189,7 @@ public sealed class SamplerService : IDisposable
             {
                 _sinks[i].OnSample(unixNow, _readings, _updated);
             }
-#pragma warning disable CA1031 // Bir alıcının hatası diğer alıcıları ve örneklemeyi durdurmamalı.
+#pragma warning disable CA1031 // An error in one sink must not stop the other sinks or sampling.
             catch (Exception ex)
 #pragma warning restore CA1031
             {
@@ -200,7 +200,7 @@ public sealed class SamplerService : IDisposable
         Interlocked.Exchange(ref _lastTickUnix, unixNow);
     }
 
-    /// <summary>Örneklemeyi Lowest öncelikli arka plan iş parçacığında başlatır.</summary>
+    /// <summary>Starts sampling on a background thread with Lowest priority.</summary>
     public void Start()
     {
         Open();
@@ -275,7 +275,7 @@ public sealed class SamplerService : IDisposable
             long now = Stopwatch.GetTimestamp();
             if (next <= now)
             {
-                // Uyku/askıdan dönüş: kaçan tikleri telafi etmeye çalışma, bir sonrakinden devam et.
+                // Back from sleep/suspend: do not try to catch up on missed ticks, continue from the next one.
                 next = now + tickTicks;
             }
 

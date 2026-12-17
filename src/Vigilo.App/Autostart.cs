@@ -16,14 +16,14 @@ internal enum AutostartResult
 }
 
 /// <summary>
-/// "Windows ile başlat": Görev Zamanlayıcı görevini schtasks ile kurar/siler. Görev en yüksek yetkiyle
-/// çalıştığı için:
+/// "Start with Windows": creates/deletes the Task Scheduler task with schtasks. Because the task runs with highest
+/// privileges:
 /// <list type="bullet">
-/// <item>Yalnızca Program Files altındaki exe için kurulur (kullanıcının yazabildiği klasörde yetki yükseltme açığı olur).</item>
-/// <item>Uygulama yükseltilmemişse kendini "--autostart on|off" ile UAC üzerinden başlatır; görev XML'ini yükseltilmiş
-/// süreç üretir ve yalnızca yöneticilerin yazabildiği exe klasörüne rastgele adla, CreateNew ile yazar. %TEMP% kullanılmaz.</item>
+/// <item>It is only created for the exe under Program Files (a user-writable folder would be a privilege escalation hole).</item>
+/// <item>If the app is not elevated it restarts itself through UAC with "--autostart on|off"; the elevated process
+/// generates the task XML and writes it with a random name, using CreateNew, into the exe folder that only administrators can write. %TEMP% is not used.</item>
 /// </list>
-/// Yalnızca menüden çağrılır, örnekleme döngüsüyle ilgisi yoktur.
+/// Only called from the menu; it has nothing to do with the sampling loop.
 /// </summary>
 internal static class Autostart
 {
@@ -41,7 +41,7 @@ internal static class Autostart
 
     public static bool IsInstalledLocation => AutostartTask.IsTrustedLocation(ExePath, ProtectedRoots);
 
-    /// <summary>Görev var ve bu exe'yi çalıştırıyorsa true (uygulama taşındıysa false).</summary>
+    /// <summary>True if the task exists and runs this exe (false if the app was moved).</summary>
     public static bool IsEnabled()
     {
         var (exit, output) = Schtasks(["/Query", "/TN", AutostartTask.TaskName, "/XML"], captureOutput: true);
@@ -64,7 +64,7 @@ internal static class Autostart
         {
             UseShellExecute = true,
             Verb = "runas",
-            Arguments = Argument + (enabled ? " on" : " off"), // sabit metin, kullanıcı girdisi yok
+            Arguments = Argument + (enabled ? " on" : " off"), // constant text, no user input
         };
         try
         {
@@ -82,7 +82,7 @@ internal static class Autostart
         }
     }
 
-    /// <summary>"--autostart on|off" ile UAC sonrası açılan yükseltilmiş kopyada çalışır.</summary>
+    /// <summary>Runs in the elevated copy started through UAC with "--autostart on|off".</summary>
     public static int RunElevatedCommand(string[] args)
     {
         int i = Array.FindIndex(args, a => string.Equals(a, Argument, StringComparison.OrdinalIgnoreCase));

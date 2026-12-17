@@ -8,11 +8,11 @@ public enum SessionTransition
 }
 
 /// <summary>
-/// Oyun oturumu algılama (UI zamanlayıcısından, 2–10 sn'de bir çağrılır; bellek ayırmaz):
-/// - Başlar: tam ekran uygulama kesintisiz ≥ 60 sn, ya da GPU yükü ≥ %70 kesintisiz ≥ 2 dk.
-///   Başlangıç zamanı, koşulun ilk görüldüğü andır.
-/// - Biter: ikisi de 3 dk boyunca görülmezse. Bitiş zamanı, oyunun son görüldüğü andır (kısa alt-tab oturumu bölmez).
-/// GPU eşiği masaüstündeki render/yapay zekâ işlerini de oturum sayabilir; bilerek kabul edildi.
+/// Game session detection (called from the UI timer every 2–10 s; does not allocate):
+/// - Starts: a fullscreen app for ≥ 60 s without interruption, or GPU load ≥ 70 % for ≥ 2 min without interruption.
+///   The start time is when the condition was first seen.
+/// - Ends: when neither is seen for 3 min. The end time is when the game was last seen (a short alt-tab does not split a session).
+/// The GPU threshold may also count render/AI jobs on the desktop as sessions; accepted on purpose.
 /// </summary>
 public sealed class GameSessionDetector
 {
@@ -27,16 +27,16 @@ public sealed class GameSessionDetector
 
     public bool Active { get; private set; }
 
-    /// <summary>Son çağrıda oyun sürüyor muydu (tam ekran veya yoğun GPU). Bitişi bekleyen 3 dk'da false.</summary>
+    /// <summary>Whether a game was running at the last call (fullscreen or heavy GPU). False during the 3 min waiting for the end.</summary>
     public bool Playing { get; private set; }
 
-    /// <summary>Oyunun en son görüldüğü an (oturum sürerken kapanışta bitiş zamanı).</summary>
+    /// <summary>When the game was last seen (the end time when shutting down during a session).</summary>
     public long LastActive => _lastActive;
 
-    /// <summary>Etkin oturumun başlangıcı (Unix sn).</summary>
+    /// <summary>Start of the active session (Unix s).</summary>
     public long StartedAt { get; private set; }
 
-    /// <summary>Son biten oturumun bitişi: oyunun son görüldüğü an.</summary>
+    /// <summary>End of the last finished session: when the game was last seen.</summary>
     public long EndedAt { get; private set; }
 
     public SessionTransition Update(long nowUnix, bool fullScreen, float gpuLoad)

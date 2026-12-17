@@ -1,9 +1,9 @@
 namespace Vigilo.Core.Health.Rules;
 
 /// <summary>
-/// RAM baskısı: son ~10 dakikanın en az %80'inde fiziksel bellek veya taahhüt (commit) yükü %90 ve üzerinde.
-/// Kısa sıçramalar (oyun yüklenirken) uyarı vermez. En az 5 dakikalık okunabilir veri gerekir.
-/// Bekleme 24 saat; sorun 30 dakika görülmezse kapanır.
+/// Memory pressure: physical memory or commit load at or above 90 % in at least 80 % of the last ~10 minutes.
+/// Short spikes (while a game loads) do not warn. Needs at least 5 minutes of readable data.
+/// Cooldown 24 hours; clears after the problem is absent for 30 minutes.
 /// </summary>
 public sealed class RamPressureRule : IHealthRule
 {

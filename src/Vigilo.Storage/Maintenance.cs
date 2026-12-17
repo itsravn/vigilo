@@ -2,25 +2,25 @@ using Microsoft.Data.Sqlite;
 
 namespace Vigilo.Storage;
 
-/// <summary>Saklama süreleri. Plan: ham 7 gün, dakikalık 90 gün, saatlik süresiz.</summary>
+/// <summary>Retention periods. Plan: raw 7 days, per-minute 90 days, hourly forever.</summary>
 public sealed record RetentionPolicy(TimeSpan Raw, TimeSpan Minute)
 {
     public static RetentionPolicy Default { get; } = new(TimeSpan.FromDays(7), TimeSpan.FromDays(90));
 }
 
 /// <summary>
-/// Saatlik bakım: ham veriden dakikalık ve saatlik özet üretir (rollup), sonra saklama süresi dolanları siler.
-/// Özetlenmemiş ham veri asla silinmez. Silmeler en fazla <see cref="ChunkRows"/> satırlık parçalarla yapılır.
+/// Hourly maintenance: builds per-minute and hourly aggregates from raw data (rollup), then deletes expired data.
+/// Raw data that has not been rolled up is never deleted. Deletes happen in chunks of at most <see cref="ChunkRows"/> rows.
 /// </summary>
 public static class Maintenance
 {
     public const int ChunkRows = 5000;
     internal const string Watermark = "rollup_upto";
 
-    /// <summary>Gecikmeli gelen ham verinin (60 sn'lik toplu yazma) dahil olması için güvenlik payı.</summary>
+    /// <summary>Safety margin so late raw data (60 s batched writes) is included.</summary>
     private const long LateArrivalSeconds = 120;
 
-    /// <summary>Tek çalıştırmada en fazla kaç saat özetlenir (uzun kapalı kalmadan sonra yavaş yetişme).</summary>
+    /// <summary>Maximum hours rolled up in one run (catching up slowly after a long shutdown).</summary>
     private const int MaxHoursPerRun = 24;
 
     public static void Run(VigiloDatabase db, long nowUnix, RetentionPolicy policy)
@@ -32,14 +32,14 @@ public static class Maintenance
         long watermark = db.GetMeta(Watermark, -1);
         if (watermark < 0)
         {
-            return; // Hiç özet yoksa hiçbir şey silinmez.
+            return; // Nothing is deleted if there are no aggregates.
         }
 
         PurgeRaw(db, Math.Min(nowUnix - (long)policy.Raw.TotalSeconds, watermark));
         PurgeMinutes(db, Math.Min(nowUnix - (long)policy.Minute.TotalSeconds, watermark));
     }
 
-    /// <summary>Tamamlanmış saatleri özetler. Filigran (rollup_upto) özetlenen son saatin bitişidir.</summary>
+    /// <summary>Rolls up completed hours. The watermark (rollup_upto) is the end of the last rolled-up hour.</summary>
     internal static void Rollup(VigiloDatabase db, long nowUnix)
     {
         long upto = RawReader.FloorTo(nowUnix - LateArrivalSeconds, 3600);
@@ -57,7 +57,7 @@ public static class Maintenance
 
         if (from > upto)
         {
-            // Saat geri alınmış: filigran gelecekte kaldı. Geri çek; sonraki saatler yeniden özetlenir (REPLACE).
+            // The clock was set back: the watermark is in the future. Pull it back; later hours are rolled up again (REPLACE).
             db.SetMeta(Watermark, upto);
             return;
         }
@@ -139,7 +139,7 @@ public static class Maintenance
         cmd.Parameters.AddWithValue("$cut", cutoffUnix);
         while (cmd.ExecuteNonQuery() == ChunkRows)
         {
-            // Parça parça sil: her DELETE kendi kısa transaction'ında, yazıcıyı uzun süre kilitlemez.
+            // Delete in chunks: each DELETE in its own short transaction, so the writer is not locked for long.
         }
     }
 

@@ -11,8 +11,8 @@ using Vigilo.Storage;
 namespace Vigilo.App.Ui;
 
 /// <summary>
-/// Panelin "Geçmiş" görünümü: 24 sa / 7 g / 30 g grafikleri, son oyun oturumları ve son 30 günün sağlık olayları.
-/// Veri yalnızca görünüm açıldığında veya aralık değiştiğinde, UI dışında salt okunur bağlantıyla bir kez yüklenir.
+/// The panel's "Geçmiş" (History) view: 24 h / 7 d / 30 d charts, recent game sessions and health events of the last 30 days.
+/// Data is loaded once, off the UI thread over a read-only connection, only when the view opens or the range changes.
 /// </summary>
 internal sealed class HistoryView : StackPanel
 {
@@ -32,7 +32,7 @@ internal sealed class HistoryView : StackPanel
     private HistoryRange _range = HistoryRange.Day;
     private int _generation;
 
-    /// <param name="keys">Grafik sırasıyla (GPU sıcaklık, CPU sıcaklık, GPU yük, CPU yük) sensör anahtarları; yoksa null.</param>
+    /// <param name="keys">Sensor keys in chart order (GPU temperature, CPU temperature, GPU load, CPU load); null if missing.</param>
     public HistoryView(Theme theme, string databasePath, IReadOnlyList<string?> keys)
     {
         _theme = theme;
@@ -88,7 +88,7 @@ internal sealed class HistoryView : StackPanel
         HighlightRange();
     }
 
-    /// <summary>Görünüm her açılışta güncel veriyle yeniden yüklenir.</summary>
+    /// <summary>The view reloads with fresh data every time it opens.</summary>
     public void Reload() => Select(_range);
 
     private void Select(HistoryRange range)
@@ -110,7 +110,7 @@ internal sealed class HistoryView : StackPanel
                 using var connection = VigiloDatabase.OpenReader(path);
                 data = PanelHistory.Load(connection, keys, range, now, RetentionPolicy.Default);
             }
-#pragma warning disable CA1031 // Bozuk satır veya kilitli dosya paneli değil yalnızca bu görünümü etkilemeli.
+#pragma warning disable CA1031 // A corrupt row or a locked file should only affect this view, not the panel.
             catch (Exception ex)
 #pragma warning restore CA1031
             {
@@ -275,7 +275,7 @@ internal sealed class HistoryView : StackPanel
         return template;
     }
 
-    /// <summary>Üç eşit sütunlu satır (System.Windows.Controls.Primitives.UniformGrid yerine düz Grid).</summary>
+    /// <summary>A row with three equal columns (a plain Grid instead of System.Windows.Controls.Primitives.UniformGrid).</summary>
     private sealed class UniformGrid3
     {
         public UniformGrid3()

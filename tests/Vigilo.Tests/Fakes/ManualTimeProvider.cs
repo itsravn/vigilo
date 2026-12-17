@@ -1,6 +1,6 @@
 namespace Vigilo.Tests.Fakes;
 
-/// <summary>Testlerde gerçek bekleme olmadan zamanı ilerletir. Duvar saati ve monoton saat ayrı ayarlanabilir.</summary>
+/// <summary>Advances time in tests without real waiting. Wall clock and monotonic clock can be set separately.</summary>
 internal sealed class ManualTimeProvider(DateTimeOffset start) : TimeProvider
 {
     private DateTimeOffset _now = start;
@@ -23,6 +23,6 @@ internal sealed class ManualTimeProvider(DateTimeOffset start) : TimeProvider
         _timestamp += delta.Ticks;
     }
 
-    /// <summary>Yalnızca duvar saatini değiştirir (NTP düzeltmesi, kullanıcı saati geri alır).</summary>
+    /// <summary>Changes only the wall clock (NTP correction, user sets the clock back).</summary>
     public void JumpWallClock(TimeSpan delta) => _now += delta;
 }

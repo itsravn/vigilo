@@ -3,7 +3,7 @@ using Vigilo.Core.Sensors;
 namespace Vigilo.Tests.Fakes;
 
 /// <summary>
-/// Gerçek donanım olmadan ISensorSource sözleşmesini taklit eder. Değerler her Poll'da sıradaki kareden okunur.
+/// Mimics the ISensorSource contract without real hardware. Each Poll reads the next frame.
 /// </summary>
 internal sealed class FakeSensorSource(IReadOnlyList<SensorInfo> sensors, IReadOnlyList<float[]> frames) : ISensorSource
 {
@@ -11,7 +11,7 @@ internal sealed class FakeSensorSource(IReadOnlyList<SensorInfo> sensors, IReadO
 
     public string Name { get; init; } = "FAKE";
 
-    /// <summary>Her Poll bu kadar bekler (süre ölçümü testleri için).</summary>
+    /// <summary>Each Poll waits this long (for timing tests).</summary>
     public TimeSpan PollDelay { get; init; }
 
     public SourceStatus Status { get; private set; } = SourceStatus.Closed;

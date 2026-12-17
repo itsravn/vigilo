@@ -9,7 +9,7 @@ public sealed class SessionTests
 {
     private const long T0 = 1_767_225_600;
 
-    /// <summary>Her `step` sn'de bir çağırır; son geçişi döndürür.</summary>
+    /// <summary>Calls every `step` s; returns the last transition.</summary>
     private static SessionTransition Feed(GameSessionDetector d, ref long t, int seconds, bool fullScreen, float gpu, int step = 10)
     {
         var last = SessionTransition.None;
@@ -34,7 +34,7 @@ public sealed class SessionTests
 
         Feed(d, ref t, 3600, true, 95f);
         long lastPlay = t - 10;
-        Assert.Equal(SessionTransition.None, Feed(d, ref t, 120, false, 5f)); // kısa ara: bölünmez
+        Assert.Equal(SessionTransition.None, Feed(d, ref t, 120, false, 5f)); // short break: not split
         Assert.True(d.Active);
         Feed(d, ref t, 600, true, 95f);
         lastPlay = t - 10;
@@ -53,7 +53,7 @@ public sealed class SessionTests
         long start = t;
         Assert.Equal(SessionTransition.Started, Feed(d, ref t, 130, false, 80f));
         Assert.Equal(start, d.StartedAt);
-        Assert.Equal(SessionTransition.None, d.Update(t, false, float.NaN)); // NaN: oynamıyor sayılır ama hemen bitmez
+        Assert.Equal(SessionTransition.None, d.Update(t, false, float.NaN)); // NaN: counts as not playing but does not end immediately
     }
 
     [Fact]
@@ -82,7 +82,7 @@ public sealed class SessionTests
         var acc = new SessionAccumulator();
         acc.Add(55f, 30f, 70f, 95f);
         SessionStore.End(db, a, acc.Build(T0, T0 + 3600, "game.exe", 1));
-        SessionStore.Begin(db, T0 + 7200, null); // uygulama kapandı
+        SessionStore.Begin(db, T0 + 7200, null); // app closed
         Assert.Equal(1, SessionStore.CloseOrphans(db, T0 + 9000));
 
         using var reader = VigiloDatabase.OpenReader(temp.Path);

@@ -3,10 +3,10 @@ using Vigilo.Core.Health;
 
 namespace Vigilo.Storage;
 
-/// <summary>Sağlık olayı sorguları (panel: salt okunur bağlantı; oturum özeti: yazıcı bağlantısı).</summary>
+/// <summary>Health event queries (panel: read-only connection; session summary: writer connection).</summary>
 public static class EventQuery
 {
-    /// <summary>[since, ∞) aralığındaki olaylar, yeniden eskiye, en fazla <paramref name="limit"/>. Bozuk satırlar atlanır.</summary>
+    /// <summary>Events in [since, ∞), newest first, at most <paramref name="limit"/>. Corrupt rows are skipped.</summary>
     public static IReadOnlyList<HealthEvent> Recent(SqliteConnection connection, long sinceUnix, int limit)
     {
         ArgumentNullException.ThrowIfNull(connection);
@@ -40,7 +40,7 @@ public static class EventQuery
         return list;
     }
 
-    /// <summary>[from, to] aralığında başlayan belirli türdeki olay sayısı (ör. oturumdaki yavaşlamalar).</summary>
+    /// <summary>Number of events of a given kind starting in [from, to] (e.g. slowdowns during a session).</summary>
     public static int Count(SqliteConnection connection, HealthKind kind, long fromUnix, long toUnix)
     {
         ArgumentNullException.ThrowIfNull(connection);

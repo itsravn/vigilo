@@ -2,7 +2,7 @@ using LibreHardwareMonitor.Hardware;
 
 namespace Vigilo.Core.Sensors;
 
-/// <summary>LibreHardwareMonitor türlerini Vigilo modellerine çevirir.</summary>
+/// <summary>Maps LibreHardwareMonitor types to Vigilo models.</summary>
 internal static class LhmMapping
 {
     public static HardwareKind ToHardwareKind(HardwareType type) => type switch

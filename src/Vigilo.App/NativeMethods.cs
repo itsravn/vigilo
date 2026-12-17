@@ -4,7 +4,7 @@ namespace Vigilo.App;
 
 internal static partial class NativeMethods
 {
-    // SHQueryUserNotificationState: tam ekran oyun / sunum algılama. WMI veya süreç taraması gerektirmez.
+    // SHQueryUserNotificationState: detects fullscreen games / presentations. No WMI or process scan needed.
     public const int QunsBusy = 2;
     public const int QunsRunningD3DFullScreen = 3;
     public const int QunsPresentationMode = 4;
@@ -38,7 +38,7 @@ internal static partial class NativeMethods
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool GetLastInputInfo(ref LastInputInfo info);
 
-    /// <summary>Son klavye/fare girdisinden beri geçen süre (sn). Okunamazsa 0 (kullanıcı başında sayılır).</summary>
+    /// <summary>Seconds since the last keyboard/mouse input. 0 if it cannot be read (user counts as present).</summary>
     public static double UserIdleSeconds()
     {
         var info = new LastInputInfo { CbSize = (uint)Marshal.SizeOf<LastInputInfo>() };
@@ -47,7 +47,7 @@ internal static partial class NativeMethods
             return 0;
         }
 
-        // Her ikisi de milisaniyelik tick; uint farkı 49,7 günlük taşmada da doğru kalır.
+        // Both are millisecond ticks; the uint difference stays correct across the 49.7-day wraparound.
         uint elapsed = unchecked((uint)Environment.TickCount - info.DwTime);
         return elapsed / 1000.0;
     }
@@ -72,8 +72,8 @@ internal static partial class NativeMethods
     private static readonly uint[] s_lastPackets = new uint[4];
 
     /// <summary>
-    /// Son çağrıdan beri herhangi bir kumandada girdi oldu mu (XInput paket numarası değişti mi). Bağlı kumanda
-    /// yoksa veya XInput yoksa false. Yalnızca UI iş parçacığından, sağlık değerlendirmesinde çağrılır.
+    /// Whether any gamepad had input since the last call (the XInput packet number changed). False if no gamepad is
+    /// connected or XInput is missing. Only called from the UI thread during health evaluation.
     /// </summary>
     public static bool GamepadUsedSinceLastCheck()
     {
@@ -84,7 +84,7 @@ internal static partial class NativeMethods
             {
                 if (XInputGetState(i, out var state) != 0)
                 {
-                    continue; // bağlı değil
+                    continue; // not connected
                 }
 
                 used |= s_lastPackets[i] != 0 && state.PacketNumber != s_lastPackets[i];
@@ -145,8 +145,7 @@ internal static partial class NativeMethods
     public static partial bool GetProcessMemoryInfo(nint process, ref ProcessMemoryCountersEx2 counters, uint size);
 
     /// <summary>
-    /// Özel çalışma kümesi (MB): Görev Yöneticisi'nin "Bellek" sütunu. Windows 10 1809 öncesinde veya hata
-    /// durumunda NaN.
+    /// Private working set (MB): Task Manager's "Memory" column. NaN before Windows 10 1809 or on error.
     /// </summary>
     public static double PrivateWorkingSetMb()
     {
@@ -156,13 +155,13 @@ internal static partial class NativeMethods
             : double.NaN;
     }
 
-    /// <summary>Sürecin şimdiye kadar yazdığı bayt (mantıksal G/Ç yazması); okunamazsa null.</summary>
+    /// <summary>Bytes the process has written so far (logical I/O writes); null if it cannot be read.</summary>
     public static ulong? WrittenBytes() =>
         GetProcessIoCounters(GetCurrentProcess(), out var c) ? c.WriteTransferCount : null;
 
     public static int GdiObjects() => (int)GetGuiResources(GetCurrentProcess(), GrGdiObjects);
 
-    /// <summary>Tam ekran bir uygulama (oyun, sunum) ön plandaysa true.</summary>
+    /// <summary>True if a fullscreen app (game, presentation) is in the foreground.</summary>
     public static bool IsFullScreenAppRunning()
     {
         try
@@ -196,8 +195,8 @@ internal static partial class NativeMethods
     private static partial bool CloseHandle(nint handle);
 
     /// <summary>
-    /// Ön plandaki pencerenin süreç dosya adı (ör. "game.exe"); yalnızca oyun oturumu başında bir kez çağrılır.
-    /// Tam yol, kullanıcı adı içerebileceği için tutulmaz. Okunamazsa null (korumalı süreç, masaüstü).
+    /// File name of the foreground window's process (e.g. "game.exe"); called once at the start of a game session.
+    /// The full path is not kept because it may contain the user name. Null if it cannot be read (protected process, desktop).
     /// </summary>
     public static unsafe string? ForegroundProcessName()
     {

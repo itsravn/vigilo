@@ -1,18 +1,18 @@
 namespace Vigilo.Core.Health;
 
 /// <summary>
-/// Yavaş kademe: disk sağlık değerlerini 10 dk'da bir, kayıt iş parçacığında okur; örnekleme döngüsüne dokunmaz.
-/// Okuma işlevi platforma özeldir (App: NVMe sağlık sayfası, Windows IOCTL). Okuma hata verirse disk izleme bu
-/// oturumda kapanır; çökme yok. Değerler veritabanına yazılmaz; yalnızca kuralların ürettiği olaylar kalır.
+/// Slow tier: reads disk health values every 10 min on the storage thread; never touches the sampling loop.
+/// The read function is platform specific (App: NVMe health log, Windows IOCTL). If a read fails, disk monitoring is
+/// turned off for this session; no crash. Values are not written to the database; only events produced by rules remain.
 /// </summary>
 public sealed class DiskHealthReader(Func<IReadOnlyList<DiskSnapshot>> read)
 {
     private bool _failed;
 
-    /// <summary>Disk izleme bu oturumda kapandı mı.</summary>
+    /// <summary>Whether disk monitoring has been turned off for this session.</summary>
     public bool Failed => _failed;
 
-    /// <summary>Diskleri okur; izleme kapandıysa null.</summary>
+    /// <summary>Reads the disks; null if monitoring is off.</summary>
     public IReadOnlyList<DiskSnapshot>? Read()
     {
         if (_failed)
@@ -24,7 +24,7 @@ public sealed class DiskHealthReader(Func<IReadOnlyList<DiskSnapshot>> read)
         {
             return read();
         }
-#pragma warning disable CA1031 // Sürücü/IOCTL hatası yalnızca bu özelliği kapatır; uygulama çökmemeli.
+#pragma warning disable CA1031 // A driver/IOCTL error only turns this feature off; the app must not crash.
         catch (Exception)
 #pragma warning restore CA1031
         {

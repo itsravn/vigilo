@@ -3,11 +3,11 @@ using Microsoft.Data.Sqlite;
 namespace Vigilo.Storage;
 
 /// <summary>
-/// Ham satırları okur ve sensör başına zaman kovalarına (dakika, saat) toplar. Rollup ve geçmiş sorgusu ortak kullanır.
+/// Reads raw rows and aggregates them into time buckets (minute, hour) per sensor. Shared by rollup and history queries.
 /// </summary>
 internal static class RawReader
 {
-    /// <summary>Bir kovanın birikimi. Count == 0 ise kova boştur.</summary>
+    /// <summary>Accumulator for one bucket. Count == 0 means the bucket is empty.</summary>
     internal struct Accumulator
     {
         public double Sum;
@@ -58,8 +58,8 @@ internal static class RawReader
     }
 
     /// <summary>
-    /// [fromUnix, toUnix) aralığındaki ham satırları okur. <paramref name="onlySensor"/> verilirse yalnızca o sensör.
-    /// Her geçerli değer için <paramref name="visit"/>(sensorId, ts, value) çağrılır.
+    /// Reads raw rows in [fromUnix, toUnix). If <paramref name="onlySensor"/> is given, only that sensor.
+    /// <paramref name="visit"/>(sensorId, ts, value) is called for every valid value.
     /// </summary>
     public static void Scan(SqliteConnection connection, long fromUnix, long toUnix, long? onlySensor, Action<long, long, float> visit)
     {

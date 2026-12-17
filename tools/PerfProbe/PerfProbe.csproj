@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Çalışan Vigilo sürecinin CPU ve bellek tüketimini ölçer. Performans bütçesinin kabul aracıdır. -->
+  <!-- Measures the CPU and memory use of the running Vigilo process. The acceptance tool for the performance budget. -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>

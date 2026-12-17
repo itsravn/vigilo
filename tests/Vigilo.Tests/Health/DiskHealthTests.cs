@@ -12,7 +12,7 @@ public sealed class DiskHealthTests
     private static SensorInfo S(string id, SensorKind kind, string name, string unit = "%") =>
         new(id, HardwareKind.Storage, Model, kind, name, unit);
 
-    /// <summary>Gerçek bir NVMe dökümünden (--dump --storage) alınmış sensör listesi.</summary>
+    /// <summary>Sensor list taken from a real NVMe dump (--dump --storage).</summary>
     private static readonly SensorInfo[] Nvme =
     [
         S("/nvme/0/temperature/0", SensorKind.Temperature, "Composite Temperature", "°C"),
@@ -69,7 +69,7 @@ public sealed class DiskHealthTests
     {
         var f = Run(new DiskHealthRule(), Snap());
         Assert.All(f, x => Assert.False(x.Active));
-        Assert.Equal(5, f.Count); // 3 aşınma eşiği + yedek alan + sıcaklık (eşiğin 5 °C altı: kapalı bulgu)
+        Assert.Equal(5, f.Count); // 3 wear thresholds + spare + temperature (5 °C below threshold: off finding)
     }
 
     [Theory]
@@ -100,9 +100,9 @@ public sealed class DiskHealthTests
     }
 
     [Theory]
-    [InlineData(5f, float.NaN)] // eşik bildirilmiyor
-    [InlineData(0f, 0f)] // köprü okuyamadı: LHM 0 verir
-    [InlineData(5f, 150f)] // anlamsız eşik
+    [InlineData(5f, float.NaN)] // threshold not reported
+    [InlineData(0f, 0f)] // bridge could not read it: LHM reports 0
+    [InlineData(5f, 150f)] // nonsensical threshold
     public void Yedek_alan_esigi_gecersizse_kontrol_yapilmaz(float spare, float threshold) =>
         Assert.DoesNotContain(Run(new DiskHealthRule(), Snap(spare: spare, threshold: threshold)), x => x.RuleKey == "disk-spare/nvme/0");
 
@@ -127,11 +127,11 @@ public sealed class DiskHealthTests
             t += 600;
         }
 
-        Step(95f); // ilk görüş %95: yalnızca 90 eşiği
+        Step(95f); // first seen at 95 %: only the 90 threshold
         Step(95f);
         Step(96f);
         Assert.Equal("disk-wear/nvme/0/90", Assert.Single(events).RuleKey);
-        Step(100f); // yeni eşik: kritik
+        Step(100f); // new threshold: critical
         Assert.Equal(2, events.Count);
         Assert.Equal(HealthSeverity.Critical, events[1].Severity);
     }
@@ -147,16 +147,16 @@ public sealed class DiskHealthTests
         Assert.True(hot.Active);
         Assert.Contains("(disk 0) son 3 ölçümde (yaklaşık 20 dk) 73 °C; uyarı sınırı 70 °C", hot.Message, StringComparison.Ordinal);
 
-        Assert.DoesNotContain(Run(rule, Snap(temp: 67f)), x => x.RuleKey == key); // ara bölge
+        Assert.DoesNotContain(Run(rule, Snap(temp: 67f)), x => x.RuleKey == key); // middle zone
         Assert.False(Find(Run(rule, Snap(temp: 60f)), key).Active);
     }
 
     [Theory]
-    [InlineData("/nvme/0", 80f, 80f)] // diskin kendi uyarı sıcaklığı
+    [InlineData("/nvme/0", 80f, 80f)] // the disk's own warning temperature
     [InlineData("/nvme/0", float.NaN, 70f)]
     [InlineData("/ssd/0", float.NaN, 70f)]
     [InlineData("/hdd/0", float.NaN, 55f)]
-    [InlineData("/nvme/0", 255f, 70f)] // anlamsız değer yok sayılır
+    [InlineData("/nvme/0", 255f, 70f)] // nonsensical value is ignored
     public void Sicaklik_esigi_once_diskin_kendi_degeri(string key, float warning, float expected) =>
         Assert.Equal(expected, DiskHealthRule.HotTemp(new DiskSnapshot(key, "", float.NaN, float.NaN, float.NaN, 40f, warning)));
 
@@ -210,7 +210,7 @@ public sealed class DiskHealthTests
 
         At(t, 75f);
         At(t + 600, 75f);
-        Assert.DoesNotContain(At(t + 86_400, 75f), x => x.Active); // ertesi gün: yeni seri
+        Assert.DoesNotContain(At(t + 86_400, 75f), x => x.Active); // next day: new series
         At(t + 86_400 + 600, 75f);
         Assert.Contains(At(t + 86_400 + 1200, 75f), x => x.Active);
     }
@@ -258,7 +258,7 @@ public sealed class DiskHealthTests
     public void NVMe_saglik_sayfasi_ve_kimlik_ayristirilir()
     {
         var log = new byte[NvmeHealthLog.LogSize];
-        log[1] = 59; // 315 K = 42 °C (küçük uçlu)
+        log[1] = 59; // 315 K = 42 °C (little-endian)
         log[2] = 1;
         log[3] = 100;
         log[4] = 10;

@@ -7,11 +7,11 @@ using Vigilo.Core.Health;
 namespace Vigilo.App;
 
 /// <summary>
-/// NVMe disklerin sağlık sayfasını Windows'un kendi depolama sürücüsüyle okur (IOCTL_STORAGE_QUERY_PROPERTY,
-/// protokole özel sorgu; stornvme). Ek kütüphane, arka plan iş parçacığı veya sürücü yok; çağrı başına birkaç
-/// DeviceIoControl. Yalnızca NVMe veri yolundaki disklere sağlık sorgusu gider; HDD/SATA diskler yalnızca veri yolu
-/// türü için (önbellekten yanıtlanan) tanım sorgusuyla görülür ve uyandırılmaz. Yönetici yetkisi yoksa disk
-/// açılamaz ve liste boş döner.
+/// Reads the health log of NVMe drives through Windows' own storage driver (IOCTL_STORAGE_QUERY_PROPERTY,
+/// protocol-specific query; stornvme). No extra library, background thread or driver; a few DeviceIoControl calls per
+/// read. Only drives on the NVMe bus get a health query; HDD/SATA drives are only seen through the descriptor query for
+/// the bus type (answered from cache) and are never woken up. Without administrator rights the disk cannot be opened
+/// and the list is empty.
 /// </summary>
 internal static partial class NvmeHealthReader
 {
@@ -21,15 +21,15 @@ internal static partial class NvmeHealthReader
     private const uint FileShareReadWrite = 3, OpenExisting = 3;
     private const int StorageDeviceProperty = 0, StorageAdapterProtocolSpecificProperty = 49, StorageDeviceProtocolSpecificProperty = 50;
     private const int ProtocolTypeNvme = 3, NvmeDataTypeIdentify = 1, NvmeDataTypeLogPage = 2;
-    // STORAGE_BUS_TYPE: NVMe; Intel VMD/RST arkasındaki NVMe diskler RAID veya SCSI görünebilir (sorgu yine denenir).
-    // SATA/ATA (HDD dahil) diskler hiç sorgulanmaz.
+    // STORAGE_BUS_TYPE: NVMe; NVMe drives behind Intel VMD/RST may show up as RAID or SCSI (the query is still tried).
+    // SATA/ATA drives (HDDs included) are never queried.
     private const int BusTypeScsi = 1, BusTypeRaid = 8, BusTypeNvme = 17;
     private const int NvmeLogHealth = 2, NvmeIdentifyController = 1;
     private const int ProtocolDataSize = 40; // STORAGE_PROTOCOL_SPECIFIC_DATA
 
     public static IReadOnlyList<DiskSnapshot> Read() => Read(null);
 
-    /// <summary>Okur; <paramref name="diagnostics"/> verilirse her diskin neden okunamadığını yazar (öz test).</summary>
+    /// <summary>Reads; if <paramref name="diagnostics"/> is given, writes why each drive could not be read (self-test).</summary>
     public static IReadOnlyList<DiskSnapshot> Read(List<string>? diagnostics)
     {
         var result = new List<DiskSnapshot>();
@@ -39,7 +39,7 @@ internal static partial class NvmeHealthReader
             if (handle.IsInvalid)
             {
                 int error = Marshal.GetLastPInvokeError();
-                if (error != 2) // ERROR_FILE_NOT_FOUND: bu numarada disk yok
+                if (error != 2) // ERROR_FILE_NOT_FOUND: no disk at this number
                 {
                     diagnostics?.Add("disk " + n + ": açılamadı (hata " + error + ")");
                 }
@@ -91,7 +91,7 @@ internal static partial class NvmeHealthReader
         return BinaryPrimitives.ReadInt32LittleEndian(output.AsSpan(28));
     }
 
-    /// <summary>Protokole özel NVMe sorgusu; önce cihaz, olmazsa bağdaştırıcı özelliğiyle denenir.</summary>
+    /// <summary>Protocol-specific NVMe query; tried with the device property first, then with the adapter property.</summary>
     private static byte[]? Query(SafeFileHandle handle, int dataType, int requestValue, int length)
     {
         int[] properties = dataType == NvmeDataTypeLogPage
@@ -115,7 +115,7 @@ internal static partial class NvmeHealthReader
                 continue;
             }
 
-            // Yanıt: STORAGE_PROTOCOL_DATA_DESCRIPTOR = Version, Size, STORAGE_PROTOCOL_SPECIFIC_DATA.
+            // Response: STORAGE_PROTOCOL_DATA_DESCRIPTOR = Version, Size, STORAGE_PROTOCOL_SPECIFIC_DATA.
             int offset = BinaryPrimitives.ReadInt32LittleEndian(span[(8 + 16)..]);
             int dataLength = BinaryPrimitives.ReadInt32LittleEndian(span[(8 + 20)..]);
             int start = 8 + offset;

@@ -4,10 +4,10 @@ using System.IO;
 namespace Vigilo.App.SelfTest;
 
 /// <summary>
-/// --selftest için güvenlik ağı. Her adımı konsola ve %LOCALAPPDATA%\Vigilo\oz-test.log dosyasına yazar,
-/// 30 sn'de bir "hâlâ çalışıyor" satırı basar ve UI iş parçacığının yanıt verip vermediğini söyler.
-/// Test süre sınırını aşarsa son adımı yazıp süreci kapatır: test asla sessizce sonsuza kadar sürmez.
-/// Ayrı bir iş parçacığında çalışır; UI veya sensör okuması takılsa bile çalışmaya devam eder.
+/// Safety net for --selftest. Writes every step to the console and to %LOCALAPPDATA%\Vigilo\oz-test.log,
+/// prints a "still running" line every 30 s and reports whether the UI thread is responding.
+/// If the test exceeds its time limit it writes the last step and ends the process: the test never runs silently forever.
+/// Runs on its own thread; keeps working even if the UI or a sensor read hangs.
 /// </summary>
 internal static class SelfTestWatchdog
 {
@@ -22,7 +22,7 @@ internal static class SelfTestWatchdog
 
     public static string LogPath => _logPath ?? "";
 
-    /// <summary>Konsola bağlanır (yoksa yeni konsol penceresi açar) ve bekçi iş parçacığını başlatır.</summary>
+    /// <summary>Attaches to the console (opens a new console window if there is none) and starts the watchdog thread.</summary>
     public static void Start(TimeSpan deadline)
     {
         _console = NativeConsole.TryAttachParent() || NativeConsole.CreateOwn();
@@ -44,7 +44,7 @@ internal static class SelfTestWatchdog
         thread.Start();
     }
 
-    /// <summary>Yeni adıma geçildiğini yazar.</summary>
+    /// <summary>Logs that a new step has started.</summary>
     public static void Step(string message)
     {
         lock (Gate)
@@ -55,7 +55,7 @@ internal static class SelfTestWatchdog
         Write(message);
     }
 
-    /// <summary>Adımı değiştirmeden bilgi satırı yazar.</summary>
+    /// <summary>Writes an info line without changing the step.</summary>
     public static void Write(string message)
     {
         string line = DateTime.Now.ToString("HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture) + "  " + message;
@@ -81,13 +81,13 @@ internal static class SelfTestWatchdog
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {
-                    // Günlük yazılamasa da konsol çıktısı sürer.
+                    // Console output continues even if the log cannot be written.
                 }
             }
         }
     }
 
-    /// <summary>Rapor gibi çok satırlı metni olduğu gibi yazar.</summary>
+    /// <summary>Writes multi-line text, such as the report, as is.</summary>
     public static void WriteBlock(string text)
     {
         lock (Gate)
@@ -108,7 +108,7 @@ internal static class SelfTestWatchdog
         }
     }
 
-    /// <summary>UI iş parçacığı bir zamanlayıcıyla düzenli çağırır; bekçi UI'nin donup donmadığını buradan anlar.</summary>
+    /// <summary>Called regularly by the UI thread from a timer; this is how the watchdog knows whether the UI is frozen.</summary>
     public static void PingFromUi() => Interlocked.Exchange(ref _uiPing, Stopwatch.GetTimestamp());
 
     public static void Done() => _done = true;

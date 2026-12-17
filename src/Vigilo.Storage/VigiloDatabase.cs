@@ -3,14 +3,14 @@ using Microsoft.Data.Sqlite;
 namespace Vigilo.Storage;
 
 /// <summary>
-/// SQLite bağlantısı ve şema göçleri. WAL modu, synchronous=NORMAL. Bağlantı tek iş parçacığından kullanılır.
+/// SQLite connection and schema migrations. WAL mode, synchronous=NORMAL. The connection is used from a single thread.
 /// </summary>
 public sealed class VigiloDatabase : IDisposable
 {
-    /// <summary>Sıralı göçler. Dizinin i. elemanı user_version i → i+1 geçişidir. Var olan göç asla değiştirilmez.</summary>
+    /// <summary>Ordered migrations. Element i moves user_version i → i+1. An existing migration is never changed.</summary>
     private static readonly string[] Migrations =
     [
-        // v1: ilk şema.
+        // v1: initial schema.
         """
         CREATE TABLE sensors(
             id          INTEGER PRIMARY KEY,
@@ -70,7 +70,7 @@ public sealed class VigiloDatabase : IDisposable
         ) WITHOUT ROWID;
         """,
 
-        // v2: sağlık motoru. Olaylara kural anahtarı, bitiş, değer/referans ve bildirim durumu; kural durumları.
+        // v2: health engine. Rule key, end, value/reference and notification state on events; rule states.
         """
         ALTER TABLE events ADD COLUMN rule_key TEXT;
         ALTER TABLE events ADD COLUMN end_ts INTEGER;
@@ -87,7 +87,7 @@ public sealed class VigiloDatabase : IDisposable
         ) WITHOUT ROWID;
         """,
 
-        // v3: oyun oturumu özeti sayısal sütunlarda (JSON yok); açık oturum end_ts NULL.
+        // v3: game session summary in numeric columns (no JSON); an open session has end_ts NULL.
         """
         ALTER TABLE sessions ADD COLUMN cpu_temp_avg REAL;
         ALTER TABLE sessions ADD COLUMN cpu_temp_max REAL;
@@ -113,15 +113,15 @@ public sealed class VigiloDatabase : IDisposable
 
     public string Path { get; }
 
-    /// <summary>Varsayılan konum: %LOCALAPPDATA%\Vigilo\vigilo.db</summary>
+    /// <summary>Default location: %LOCALAPPDATA%\Vigilo\vigilo.db</summary>
     public static string DefaultPath =>
         System.IO.Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Vigilo", "vigilo.db");
 
     /// <summary>
-    /// Geçmiş sorguları için ayrı, salt okunur bağlantı. WAL sayesinde yazıcıyla eşzamanlı okunabilir.
-    /// Yazıcı bağlantısı (<see cref="Connection"/>) yalnızca StorageWorker iş parçacığında kullanılır;
-    /// UI bu bağlantıyı kullanmalıdır.
+    /// A separate read-only connection for history queries. Thanks to WAL it can read concurrently with the writer.
+    /// The writer connection (<see cref="Connection"/>) is only used on the StorageWorker thread;
+    /// the UI must use this connection.
     /// </summary>
     public static SqliteConnection OpenReader(string path)
     {
@@ -135,7 +135,7 @@ public sealed class VigiloDatabase : IDisposable
         connection.Open();
         using (var cmd = connection.CreateCommand())
         {
-            cmd.CommandText = "PRAGMA cache_size=-512;"; // panel açıkken RAM: varsayılan 2 MB yerine 512 KB
+            cmd.CommandText = "PRAGMA cache_size=-512;"; // RAM while the panel is open: 512 KB instead of the default 2 MB
             cmd.ExecuteNonQuery();
         }
 
@@ -144,7 +144,7 @@ public sealed class VigiloDatabase : IDisposable
 
     public static VigiloDatabase Open(string path) => Open(path, LatestVersion);
 
-    /// <summary>Testler için: şemayı yalnızca belirtilen sürüme kadar göç ettirir (eski sürümden yükseltme testi).</summary>
+    /// <summary>For tests: migrates the schema only up to the given version (upgrade-from-old-version test).</summary>
     internal static VigiloDatabase Open(string path, int targetVersion)
     {
         ArgumentException.ThrowIfNullOrEmpty(path);
@@ -162,7 +162,7 @@ public sealed class VigiloDatabase : IDisposable
         };
         var connection = new SqliteConnection(builder.ToString());
         connection.Open();
-        // cache_size: yazma yalnızca sona ekleme; varsayılan 2 MB önbellek yerine 512 KB yeter (RAM bütçesi).
+        // cache_size: writes are append-only; 512 KB is enough instead of the default 2 MB cache (RAM budget).
         Execute(connection, "PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA foreign_keys=OFF; PRAGMA temp_store=MEMORY; PRAGMA cache_size=-512;");
 
         var db = new VigiloDatabase(connection, path);
@@ -213,7 +213,7 @@ public sealed class VigiloDatabase : IDisposable
         }
         catch (SqliteException)
         {
-            // Kapanışta checkpoint başarısız olursa WAL bir sonraki açılışta uygulanır; veri kaybı yok.
+            // If the checkpoint fails on shutdown, the WAL is applied on the next open; no data loss.
         }
 
         Connection.Dispose();

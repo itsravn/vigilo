@@ -3,12 +3,12 @@ using Vigilo.Core.Health;
 
 namespace Vigilo.Storage;
 
-/// <summary>Dakikalık özetten (samples_min) yük ve sıcaklık çiftlerini okur.</summary>
+/// <summary>Reads load and temperature pairs from the per-minute aggregates (samples_min).</summary>
 public static class MinuteHistory
 {
     /// <summary>
-    /// [from, to) aralığındaki dakikalar, eskiden yeniye. İki sensörün de o saat için satırı olmalı; olmayan dakikalar
-    /// atlanır. Saat saat okunur, tüm aralık belleğe alınmaz. Sensör bulunamazsa boş.
+    /// Minutes in [from, to), oldest first. Both sensors must have a row for that hour; minutes without one are skipped.
+    /// Read hour by hour; the whole range is never loaded into memory. Empty if a sensor is not found.
     /// </summary>
     public static IEnumerable<MinutePoint> LoadTempPairs(SqliteConnection connection, string loadKey, string tempKey, long fromUnix, long toUnix)
     {
@@ -27,7 +27,7 @@ public static class MinuteHistory
         cmd.Parameters.AddWithValue("$t", tempKey);
         cmd.Parameters.AddWithValue("$from", RawReader.FloorTo(fromUnix, 3600));
         cmd.Parameters.AddWithValue("$to", toUnix);
-        // Satır başına yeni dizi ayırmamak için iki tampon yeniden kullanılır (35 günde ~1.700 blob).
+        // Two buffers are reused so no new array is allocated per row (~1,700 blobs in 35 days).
         byte[] load = [];
         byte[] temp = [];
         using var reader = cmd.ExecuteReader();

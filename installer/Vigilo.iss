@@ -1,5 +1,5 @@
-; Vigilo kurulum betiği (Inno Setup 6). installer/build.ps1 çağırır; elle: iscc /DAppVersion=1.2.3 /DSourceDir=... Vigilo.iss
-; Kurulum Program Files'a yapılır: "Windows ile başlat" görevi güvenlik gereği yalnızca buradaki exe için kurulur.
+; Vigilo installer script (Inno Setup 6). Called by installer/build.ps1; by hand: iscc /DAppVersion=1.2.3 /DSourceDir=... Vigilo.iss
+; Installs into Program Files: for security, the "start with Windows" task is only created for the exe there.
 
 #ifndef AppVersion
   #define AppVersion "0.0.0"
@@ -54,17 +54,17 @@ Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"
 Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopicon
 
 [Run]
-; Kurulum zaten yönetici olarak çalışıyor: görev UAC sorusu olmadan kurulur.
+; Setup already runs as administrator, so the task is created without a UAC prompt.
 Filename: "{app}\{#AppExe}"; Parameters: "--autostart on"; Flags: runhidden waituntilterminated; Tasks: autostart; StatusMsg: "Windows ile başlatma ayarlanıyor..."
 Filename: "{app}\{#AppExe}"; Parameters: "--autostart off"; Flags: runhidden waituntilterminated; Tasks: not autostart
-; Açılışta başlat seçildiyse şimdi de aynı görevle (tam erişim) başlatılır; değilse normal kullanıcı olarak.
+; If start-at-logon was chosen, start now through the same task (full access); otherwise as the normal user.
 Filename: "{sys}\schtasks.exe"; Parameters: "/Run /TN ""{#AppName}"""; Description: "Vigilo'yu şimdi başlat"; Flags: postinstall runhidden skipifsilent; Tasks: autostart
 Filename: "{app}\{#AppExe}"; Description: "Vigilo'yu şimdi başlat"; Flags: postinstall nowait skipifsilent runasoriginaluser; Tasks: not autostart
 
 [UninstallRun]
 Filename: "{sys}\taskkill.exe"; Parameters: "/IM {#AppExe} /F"; Flags: runhidden; RunOnceId: "KillVigilo"
 Filename: "{app}\{#AppExe}"; Parameters: "--autostart off"; Flags: runhidden waituntilterminated; RunOnceId: "AutostartOff"
-; Uygulama görevi silemezse (ör. dosya bozuk) yedek: doğrudan Görev Zamanlayıcı.
+; Fallback if the app cannot delete the task (e.g. a corrupted file): Task Scheduler directly.
 Filename: "{sys}\schtasks.exe"; Parameters: "/Delete /TN ""{#AppName}"" /F"; Flags: runhidden; RunOnceId: "DeleteTask"
 
 [Code]

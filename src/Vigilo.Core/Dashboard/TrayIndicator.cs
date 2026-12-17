@@ -1,7 +1,7 @@
 using Vigilo.Core.Sampling;
 namespace Vigilo.Core.Dashboard;
 
-/// <summary>Tepsi simgesinde gösterilebilecek değer.</summary>
+/// <summary>A value that can be shown on the tray icon.</summary>
 public enum IconMetric
 {
     GpuTemp = 0,
@@ -18,7 +18,7 @@ public enum IndicatorLevel
     Critical,
 }
 
-/// <summary>Tepsi simgesinin metni ve rengi. Eşikler şimdilik varsayım (tasarım: 75 / 85 °C).</summary>
+/// <summary>Text and color of the tray icon. Thresholds are assumptions for now (design: 75 / 85 °C).</summary>
 public readonly record struct TrayIndicator(string Text, IndicatorLevel Level, IconMetric Metric)
 {
     public static readonly TrayIndicator NoData = new("–", IndicatorLevel.NoData, IconMetric.GpuTemp);
@@ -54,8 +54,8 @@ public readonly record struct TrayIndicator(string Text, IndicatorLevel Level, I
     }
 
     /// <summary>
-    /// Seçilen değeri gösterir; o sensör yoksa (ör. sınırlı modda CPU sıcaklığı) sırayla GPU sıcaklığı,
-    /// CPU sıcaklığı ve CPU yüküne düşer. Hiçbiri yoksa "–".
+    /// Shows the chosen value; if that sensor is missing (e.g. CPU temperature in limited mode) it falls back to GPU
+    /// temperature, CPU temperature and CPU load in that order. "–" if none exists.
     /// </summary>
     public static TrayIndicator From(DashboardLayout layout, ISeriesReader data, IconMetric preferred)
     {
@@ -74,16 +74,16 @@ public readonly record struct TrayIndicator(string Text, IndicatorLevel Level, I
         return NoData;
     }
 
-    /// <summary>Örnek bu kadar saniyeden eskiyse (toplayıcı takıldı, uyku) değer gösterilmez.</summary>
+    /// <summary>If the sample is older than this many seconds (collector stuck, sleep), no value is shown.</summary>
     public const int StaleAfterSeconds = 10;
 
-    /// <summary>Simgede gösterilecek durum: duraklatılmış veya veri bayatsa "–".</summary>
+    /// <summary>The state shown on the icon: "–" if paused or the data is stale.</summary>
     public static TrayIndicator Current(DashboardLayout layout, ISeriesReader data, IconMetric preferred, bool paused, long sampleAgeSeconds) =>
         paused || sampleAgeSeconds > StaleAfterSeconds || sampleAgeSeconds < -StaleAfterSeconds
             ? NoData
             : From(layout, data, preferred);
 
-    /// <summary>Simgenin ipucu metni: "Vigilo · GPU sıcaklığı 61 °C" / "Vigilo · CPU yükü %18".</summary>
+    /// <summary>Tooltip text of the icon: "Vigilo · GPU sıcaklığı 61 °C" / "Vigilo · CPU yükü %18".</summary>
     public static string Tooltip(TrayIndicator indicator, bool paused)
     {
         if (paused)

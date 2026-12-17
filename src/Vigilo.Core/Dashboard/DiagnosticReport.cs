@@ -5,10 +5,10 @@ using Vigilo.Core.Sensors;
 
 namespace Vigilo.Core.Dashboard;
 
-/// <summary>Tanı metninde bir işlem satırı.</summary>
+/// <summary>A process line in the diagnostic text.</summary>
 public sealed record ProcessUsage(string Name, double CpuPercent, double MemoryMb);
 
-/// <summary>Tanı metninin girdileri. Kullanıcı adı, bilgisayar adı ve seri numarası bilerek yoktur.</summary>
+/// <summary>Inputs of the diagnostic text. User name, machine name and serial numbers are deliberately absent.</summary>
 public sealed record DiagnosticInput
 {
     public required DateTime LocalTime { get; init; }
@@ -21,8 +21,8 @@ public sealed record DiagnosticInput
 }
 
 /// <summary>
-/// "Tanı verisini kopyala" metni: Markdown, son 10 dakikanın özeti. Yalnızca veri içerir; kullanıcının
-/// yapıştıracağı yere (yapay zeka, forum, arkadaş) göre hazır soru veya yönlendirme eklenmez.
+/// The "Copy diagnostics" text: Markdown, a summary of the last 10 minutes. Data only; no canned question or
+/// prompt is added for wherever the user pastes it (an AI, a forum, a friend).
 /// </summary>
 public static class DiagnosticReport
 {
@@ -34,8 +34,8 @@ public static class DiagnosticReport
         var sb = new StringBuilder();
         sb.AppendLine("## Vigilo tanı özeti");
 
-        // Veri kod bloğunda: forumda, sohbette veya GitHub'da satırlar birleşmez, hizalama korunur,
-        // işlem adlarındaki _ veya * biçimlendirmeye dönüşmez.
+        // Data goes in a code block: on forums, chats or GitHub lines do not merge, alignment is kept,
+        // and _ or * in process names do not turn into formatting.
         sb.AppendLine(Fence + "text");
         sb.Append("Zaman: ").Append(input.LocalTime.ToString("dd.MM.yyyy HH:mm", CultureInfo.InvariantCulture))
           .Append(" · Açık kalma: ").AppendLine(Duration(input.Uptime));
@@ -114,8 +114,8 @@ public static class DiagnosticReport
     private const string Fence = "```";
 
     /// <summary>
-    /// "Sensör erişimi" satırı. Sınırlı modun gerekçesi LhmSource'un sabit metinlerinden gelir; açılamama
-    /// durumunda istisna mesajı (kullanıcı adı içeren yol olabilir) bilerek metne konmaz.
+    /// The "Sensör erişimi" (sensor access) line. The reason for limited mode comes from LhmSource's fixed texts; when
+    /// opening fails, the exception message (which may contain a path with the user name) is deliberately left out.
     /// </summary>
     public static string AccessText(SourceStatus status, string? limitedDetail) => status switch
     {
@@ -125,7 +125,7 @@ public static class DiagnosticReport
         _ => "Donanım sensörleri açılamadı; yalnızca Windows sayaçları (yük, disk, ağ) okunuyor.",
     };
 
-    /// <summary>"Windows 11 (derleme 22631)". Windows 11 de 10.0 sürümünü bildirir; ayrım derleme numarasıyladır.</summary>
+    /// <summary>"Windows 11 (derleme 22631)". Windows 11 also reports version 10.0; the build number tells them apart.</summary>
     public static string OsName(Version version)
     {
         ArgumentNullException.ThrowIfNull(version);
@@ -135,7 +135,7 @@ public static class DiagnosticReport
         return name + " (derleme " + version.Build.ToString(CultureInfo.InvariantCulture) + ")";
     }
 
-    /// <summary>"0.3.0+abc123" → "0.3.0" (derleme kimliği metne girmez).</summary>
+    /// <summary>"0.3.0+abc123" → "0.3.0" (the build id is not included).</summary>
     public static string ShortVersion(string? informationalVersion)
     {
         if (string.IsNullOrEmpty(informationalVersion))
@@ -166,7 +166,7 @@ public static class DiagnosticReport
         sb.Append(title.PadRight(6)).AppendLine(string.Join(" · ", present));
     }
 
-    /// <summary>"yük %18 (6 / 21 / 64)" veya "54 °C (48 / 55 / 71)".</summary>
+    /// <summary>"yük %18 (6 / 21 / 64)" or "54 °C (48 / 55 / 71)".</summary>
     private static string Part(string label, string unit, SeriesStats stats, bool percent = false)
     {
         if (stats.Count == 0)

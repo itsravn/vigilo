@@ -22,7 +22,7 @@ internal static class StorageFixture
         return Convert.ToInt64(cmd.ExecuteScalar(), System.Globalization.CultureInfo.InvariantCulture);
     }
 
-    /// <summary>[from, to) aralığında her step saniyede bir tik yazar; değer value(sensörIndex, ts).</summary>
+    /// <summary>Writes a tick every step seconds in [from, to); the value is value(sensorIndex, ts).</summary>
     public static void WriteTicks(VigiloDatabase db, SensorInfo[] sensors, long from, long to, long step, Func<int, long, float> value)
     {
         var writer = new BatchWriter(db, maxTicksPerBatch: 4096);
@@ -211,7 +211,7 @@ public sealed class BatchWriterTests
     [Fact]
     public void Altmis_sensorle_bir_saatlik_kayit_ve_ozet_disk_butcesinin_altinda_kalir()
     {
-        // 60 kayıtlı sensör, 2 sn'de bir, 60 sn'de bir flush, ardından saatlik bakım. Bütçe: < 2 MB/saat büyüme.
+        // 60 recorded sensors, every 2 s, a flush every 60 s, then hourly maintenance. Budget: < 2 MB/hour growth.
         using var temp = new TempDatabase();
         var sensors = StorageFixture.Temperatures(60);
         long sizeBefore;
@@ -256,7 +256,7 @@ public sealed class MaintenanceTests
         using var temp = new TempDatabase();
         using var db = VigiloDatabase.Open(temp.Path);
         var sensors = new[] { TestSensors.GpuTemp };
-        // İlk dakika 50..79 (2 sn adım), sonra sabit 60; iki saat.
+        // First minute 50..79 (2 s steps), then a constant 60; two hours.
         StorageFixture.WriteTicks(db, sensors, T0, T0 + 7200, 2, (_, t) => t < T0 + 60 ? 50 + ((t - T0) / 2) : 60);
 
         Maintenance.Run(db, T0 + 7200 + 300, RetentionPolicy.Default);
@@ -279,7 +279,7 @@ public sealed class MaintenanceTests
         using var db = VigiloDatabase.Open(temp.Path);
         StorageFixture.WriteTicks(db, [TestSensors.GpuTemp], T0, T0 + 7200, 2, (_, _) => 60);
 
-        Maintenance.Rollup(db, T0 + 3600 + 60); // gecikme payı içinde: ilk saat henüz kapanmadı
+        Maintenance.Rollup(db, T0 + 3600 + 60); // within the delay margin: the first hour is not closed yet
         Assert.Equal(-1, db.GetMeta(Maintenance.Watermark, -1));
         Assert.Equal(0, StorageFixture.Scalar(db.Connection, "SELECT COUNT(*) FROM samples_hour;"));
 
@@ -295,13 +295,13 @@ public sealed class MaintenanceTests
     {
         using var temp = new TempDatabase();
         using var db = VigiloDatabase.Open(temp.Path);
-        db.SetMeta(Maintenance.Watermark, T0 + (30 * Day)); // ileri giden saatle yazılmış filigran
+        db.SetMeta(Maintenance.Watermark, T0 + (30 * Day)); // watermark written with a clock running ahead
         StorageFixture.WriteTicks(db, [TestSensors.GpuTemp], T0, T0 + 3600, 2, (_, _) => 60);
 
         Maintenance.Rollup(db, T0 + 3600 + 300);
         Assert.Equal(T0 + 3600, db.GetMeta(Maintenance.Watermark, -1));
 
-        // Geri çekilen filigrandan sonra yeni saat normal özetlenir.
+        // After the watermark is pulled back, the new hour is rolled up normally.
         StorageFixture.WriteTicks(db, [TestSensors.GpuTemp], T0 + 3600, T0 + 7200, 2, (_, _) => 61);
         Maintenance.Rollup(db, T0 + 7200 + 300);
         Assert.Equal(61, StorageFixture.Scalar(db.Connection, $"SELECT avg FROM samples_hour WHERE ts = {T0 + 3600};"));
@@ -310,7 +310,7 @@ public sealed class MaintenanceTests
     [Fact]
     public void Ozetlenmemis_ham_veri_saklama_suresi_dolsa_da_silinmez()
     {
-        // 48 saatlik eski ham veri, hiç özetlenmemiş (uzun süre bakım çalışmamış). Bir çalıştırma en fazla 24 saat özetler.
+        // 48 hours of old raw data, never rolled up (maintenance has not run for a long time). One run rolls up at most 24 hours.
         using var temp = new TempDatabase();
         using var db = VigiloDatabase.Open(temp.Path);
         StorageFixture.WriteTicks(db, [TestSensors.GpuTemp], T0, T0 + (2 * Day), 60, (_, _) => 60);
@@ -319,7 +319,7 @@ public sealed class MaintenanceTests
 
         Assert.Equal(T0 + Day, db.GetMeta(Maintenance.Watermark, -1));
         Assert.Equal(24, StorageFixture.Scalar(db.Connection, "SELECT COUNT(*) FROM samples_hour;"));
-        // Özetlenen ilk gün silindi; özetlenmemiş ikinci gün 7 günden eski olsa da duruyor.
+        // The first rolled-up day was deleted; the second day, not yet rolled up, stays even though it is older than 7 days.
         Assert.Equal(1440, StorageFixture.Scalar(db.Connection, "SELECT COUNT(*) FROM samples_raw;"));
         Assert.Equal(T0 + Day, StorageFixture.Scalar(db.Connection, "SELECT MIN(ts) FROM samples_raw;"));
     }
@@ -332,7 +332,7 @@ public sealed class MaintenanceTests
         long now = T0 + (100 * Day);
         long id = SensorRegistry.Register(db, [TestSensors.GpuTemp])[0];
         long layout = LayoutRegistry.Register(db, [id]);
-        // 8 günlük ham veri (60 sn adım): 7 günden eskisi silinmeli. 5.000'lik parçaları da sınar (11.520 satır).
+        // 8 days of raw data (60 s steps): anything older than 7 days must be deleted. Also exercises the 5,000-row chunks (11,520 rows).
         using (var tx = db.Connection.BeginTransaction())
         using (var cmd = db.Connection.CreateCommand())
         {
@@ -373,8 +373,8 @@ public sealed class HistoryQueryTests
     [InlineData(0, 24, HistoryResolution.Minute)]
     [InlineData(0, 24 * 7, HistoryResolution.Minute)]
     [InlineData(0, 24 * 30, HistoryResolution.Hour)]
-    [InlineData(10 * 24, 1, HistoryResolution.Minute)]   // 10 gün önceki 1 saat: ham veri silinmiş
-    [InlineData(100 * 24, 24, HistoryResolution.Hour)]   // 100 gün önceki 1 gün: dakika verisi silinmiş
+    [InlineData(10 * 24, 1, HistoryResolution.Minute)]   // 1 hour, 10 days ago: raw data deleted
+    [InlineData(100 * 24, 24, HistoryResolution.Hour)]   // 1 day, 100 days ago: minute data deleted
     public void Cozunurluk_aralik_ve_veri_yasina_gore_secilir(int hoursAgo, int rangeHours, HistoryResolution expected)
     {
         long now = T0 + (200 * Day);
@@ -388,7 +388,7 @@ public sealed class HistoryQueryTests
         using var temp = new TempDatabase();
         using var db = VigiloDatabase.Open(temp.Path);
         StorageFixture.WriteTicks(db, [TestSensors.GpuTemp], T0, T0 + 5400, 2, (_, t) => t < T0 + 3600 ? 50 : 70);
-        Maintenance.Run(db, T0 + 3600 + 300, RetentionPolicy.Default); // yalnızca ilk saat özetlendi
+        Maintenance.Run(db, T0 + 3600 + 300, RetentionPolicy.Default); // only the first hour was rolled up
 
         using var reader = VigiloDatabase.OpenReader(temp.Path);
         var day = HistoryQuery.Load(reader, TestSensors.GpuTemp.Id, T0, T0 + Day, T0 + 5400, RetentionPolicy.Default);
@@ -414,7 +414,7 @@ public sealed class HistoryQueryTests
     [Fact]
     public void Gunluk_haftalik_ve_aylik_sorgu_200_ms_altinda()
     {
-        // 60 kayıtlı sensör × 30 gün: saatlik özetler + 7 gün dakikalık özet + son 6 saat ham.
+        // 60 recorded sensors × 30 days: hourly aggregates + 7 days of minute aggregates + the last 6 hours raw.
         using var temp = new TempDatabase();
         using var db = VigiloDatabase.Open(temp.Path);
         var sensors = StorageFixture.Temperatures(60);

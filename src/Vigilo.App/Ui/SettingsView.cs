@@ -9,7 +9,7 @@ using Vigilo.Core.Platform;
 namespace Vigilo.App.Ui;
 
 /// <summary>
-/// Panelin Ayarlar görünümü. Her değişiklik hemen kaydedilir (Kaydet düğmesi yok). Yalnızca panel açıkken var olur.
+/// The panel's Settings view. Every change is saved immediately (no Save button). Exists only while the panel is open.
 /// </summary>
 internal sealed class SettingsView : StackPanel
 {
@@ -80,7 +80,7 @@ internal sealed class SettingsView : StackPanel
         _metric.SelectionChanged += (_, _) => Save();
     }
 
-    /// <summary>Görünüm her açılışta güncel ayarları gösterir (menüden simge değeri değişmiş olabilir).</summary>
+    /// <summary>The view shows the current settings every time it opens (the icon value may have changed from the menu).</summary>
     public void Load()
     {
         _loading = true;
@@ -134,12 +134,12 @@ internal sealed class SettingsView : StackPanel
 
         try
         {
-            // Yalnızca kullanıcının tıklamasıyla; örnekleme döngüsüyle ilgisi yok.
+            // Only on the user's click; nothing to do with the sampling loop.
             using var _ = Process.Start(new ProcessStartInfo("explorer.exe") { ArgumentList = { dir }, UseShellExecute = false });
         }
         catch (System.ComponentModel.Win32Exception)
         {
-            // Gezgin açılamadıysa yapılacak bir şey yok.
+            // Nothing to do if Explorer could not be opened.
         }
     }
 

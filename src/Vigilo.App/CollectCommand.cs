@@ -8,9 +8,9 @@ using Vigilo.Storage;
 namespace Vigilo.App;
 
 /// <summary>
-/// --collect: tepsi arayüzü gelene kadar (Faz 3) toplayıcıyı ve kaydı konsoldan çalıştırır.
-/// Faz 2 kabul testi (24 saat kesintisiz çalışma, veritabanı &lt; 50 MB) ve PerfProbe ölçümü için kullanılır.
-/// Kullanım: Vigilo.App.exe --collect [--db yol\vigilo.db]
+/// --collect: runs the collector and recording from the console (used before the tray UI existed).
+/// Used for the 24-hour soak test (database &lt; 50 MB) and for PerfProbe measurements.
+/// Usage: Vigilo.App.exe --collect [--db path\vigilo.db]
 /// </summary>
 internal static class CollectCommand
 {
@@ -27,7 +27,7 @@ internal static class CollectCommand
         var ring = RingBuffer.ForWindow(TimeSpan.FromMinutes(10), Tick);
         var writer = new BatchWriter(db);
 
-        // Sıra önemli: storage önce kurulur, sampler sonra; kapanışta sampler önce durur, storage son flush'ı yapar.
+        // Order matters: storage is set up first, the sampler second; on shutdown the sampler stops first and storage does the final flush.
         using var storage = new StorageWorker(writer, db, TimeProvider.System);
         using var sampler = new SamplerService(
             [
@@ -46,7 +46,7 @@ internal static class CollectCommand
             exit.Set();
         };
 
-        // Konsol penceresi kapatılır veya oturum kapanırsa CancelKeyPress gelmez; ProcessExit'te de son flush yapılır.
+        // If the console window is closed or the session ends, CancelKeyPress does not fire; the final flush also runs on ProcessExit.
         EventHandler onExit = (_, _) =>
         {
             sampler.Stop();

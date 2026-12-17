@@ -3,7 +3,7 @@ using Vigilo.Core.Sampling;
 
 namespace Vigilo.App.Ui;
 
-/// <summary>Panelin uygulamadan istedikleri. TrayApp uygular; panel kapanınca hiçbir referans kalmaz.</summary>
+/// <summary>What the panel needs from the app. Implemented by TrayApp; no reference remains after the panel closes.</summary>
 internal interface IPanelHost
 {
     DashboardLayout Layout { get; }
@@ -12,25 +12,25 @@ internal interface IPanelHost
 
     bool Paused { get; }
 
-    /// <summary>"PawnIO etkin" veya "Sınırlı mod".</summary>
+    /// <summary>"PawnIO etkin" (PawnIO active) or "Sınırlı mod" (limited mode).</summary>
     string AccessShort { get; }
 
     bool FullAccess { get; }
 
-    /// <summary>Geçmiş görünümünün salt okunur bağlantıyla açacağı veritabanı.</summary>
+    /// <summary>The database the history view opens with a read-only connection.</summary>
     string DatabasePath { get; }
 
-    /// <summary>Geçmiş grafiklerinin sensör anahtarları: GPU sıcaklık, CPU sıcaklık, GPU yük, CPU yük (yoksa null).</summary>
+    /// <summary>Sensor keys for the history charts: GPU temperature, CPU temperature, GPU load, CPU load (null if missing).</summary>
     IReadOnlyList<string?> HistoryKeys { get; }
 
-    /// <summary>Güncel kullanıcı ayarları.</summary>
+    /// <summary>Current user settings.</summary>
     Vigilo.Core.Platform.AppSettings Settings { get; }
 
-    /// <summary>Ayarları kaydeder ve hemen uygular (simge değeri, bildirim kuralları).</summary>
+    /// <summary>Saves the settings and applies them right away (icon value, notification rules).</summary>
     void UpdateSettings(Vigilo.Core.Platform.AppSettings settings);
 
     void TogglePause();
 
-    /// <summary>Tanı metnini panoya kopyalar; bitince UI iş parçacığında sonucu bildirir.</summary>
+    /// <summary>Copies the diagnostic text to the clipboard; reports the result on the UI thread when done.</summary>
     void CopyDiagnostics(Action<bool> completed);
 }

@@ -3,7 +3,7 @@
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
     <OutputType>Exe</OutputType>
-    <!-- Test isimleri Türkçe ve alt çizgili; CA1707 burada anlamsız. CA1416: Windows kaynakları sahte LHM nesneleriyle her platformda test edilir. -->
+    <!-- Test names are Turkish with underscores; CA1707 makes no sense here. CA1416: Windows sources are tested on every platform with fake LHM objects. -->
     <NoWarn>$(NoWarn);CA1707;CA1416</NoWarn>
   </PropertyGroup>
   <ItemGroup>

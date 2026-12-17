@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Storage: SQLite, BatchWriter, rollup, saklama. Yalnızca Core'a bağlıdır. -->
+  <!-- Storage: SQLite, BatchWriter, rollup, retention. Depends only on Core. -->
   <ItemGroup>
     <PackageReference Include="Microsoft.Data.Sqlite" />
   </ItemGroup>

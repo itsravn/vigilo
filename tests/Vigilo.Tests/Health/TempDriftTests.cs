@@ -12,7 +12,7 @@ public sealed class TempDriftTests
     private const long Now = 1_767_225_600 + (40 * 86_400L);
     private const long Day = 86_400;
 
-    /// <summary>Her gün `minutesPerDay` dakika, sabit yük ve sıcaklıkla; günler [fromDay, toDay) geriye doğru.</summary>
+    /// <summary>`minutesPerDay` minutes per day with constant load and temperature; days [fromDay, toDay) counting back.</summary>
     private static IEnumerable<MinutePoint> Days(int fromDaysAgo, int toDaysAgo, int minutesPerDay, float load, float temp, float? loadMin = null)
     {
         for (int d = fromDaysAgo; d > toDaysAgo; d--)
@@ -60,11 +60,11 @@ public sealed class TempDriftTests
     [Fact]
     public void Yeterli_veri_yoksa_kapali_bulgu_uretir_gecmis_yoksa_hic_bulgu_yok()
     {
-        // Son 7 günde 140 dk < 180: açık kalmış bir durum bayatlamasın diye kapalı bulgu gelir.
+        // 140 min < 180 in the last 7 days: an off finding comes so a stale on state does not linger.
         var f = Run(Scenario(80f, minutesPerDay: 20));
         Assert.NotNull(f);
         Assert.False(f.Active);
-        Assert.Null(Run(null)); // günlük olmayan tur: durum değişmez
+        Assert.Null(Run(null)); // non-daily round: state unchanged
     }
 
     [Fact]
@@ -90,7 +90,7 @@ public sealed class TempDriftTests
         for (int d = 1; d <= 8; d++)
         {
             t = Now + (d * Day);
-            Step([], events); // ağır yük yok: veri yetersiz
+            Step([], events); // no heavy load: not enough data
         }
 
         Assert.False(states[TempDriftRule.Key].Active);
@@ -109,7 +109,7 @@ public sealed class TempDriftTests
     [Fact]
     public void Yuk_gecis_dakikalari_sayilmaz()
     {
-        // Son 7 günün yüksek sıcaklıklı dakikaları yük geçişinde (en düşük yük başka kovada).
+        // The hot minutes of the last 7 days are in a load transition (lowest load in another bucket).
         var minutes = Days(35, 7, 60, 95f, 70f).Concat(Days(7, 0, 60, 95f, 80f, loadMin: 20f));
         Assert.False(Run(minutes)!.Active);
     }
@@ -139,7 +139,7 @@ public sealed class TempDriftTests
 
         var points = MinuteHistory.LoadTempPairs(db.Connection, sensors[0].Id, sensors[1].Id, hour + 600, Now).ToList();
 
-        Assert.Equal(50, points.Count); // ilk 10 dakika aralık dışında
+        Assert.Equal(50, points.Count); // first 10 minutes out of range
         Assert.Equal(new MinutePoint(hour + 600, 10, 9, 60), points[0]);
         Assert.Empty(MinuteHistory.LoadTempPairs(db.Connection, "/yok", sensors[1].Id, hour, Now));
     }

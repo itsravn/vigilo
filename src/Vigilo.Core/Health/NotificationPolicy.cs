@@ -1,8 +1,8 @@
 namespace Vigilo.Core.Health;
 
 /// <summary>
-/// Bildirim ayarları. Sessiz saatler dakika cinsinden (gece yarısından itibaren); başlangıç bitişten büyükse
-/// aralık gece yarısını aşar (varsayılan 23:00–08:00). Başlangıç = bitiş ise sessiz saat yok.
+/// Notification settings. Quiet hours are in minutes (from midnight); if start is greater than end the range spans
+/// midnight (default 23:00–08:00). Start = end means no quiet hours.
 /// </summary>
 public sealed record NotificationSettings
 {
@@ -11,19 +11,19 @@ public sealed record NotificationSettings
     public int QuietEndMinute { get; init; } = 8 * 60;
     public HealthSeverity MinSeverity { get; init; } = HealthSeverity.Warning;
 
-    /// <summary>Tam ekran uygulama (oyun) açıkken bildirim sonraya ertelenir.</summary>
+    /// <summary>Notifications are postponed while a fullscreen app (game) is open.</summary>
     public bool DeferInFullScreen { get; init; } = true;
 }
 
 public enum NotifyDecision
 {
-    /// <summary>Şimdi göster.</summary>
+    /// <summary>Show now.</summary>
     Show,
 
-    /// <summary>Şimdi gösterme, sessiz saat veya tam ekran bitince göster.</summary>
+    /// <summary>Do not show now; show when quiet hours or fullscreen end.</summary>
     Defer,
 
-    /// <summary>Hiç gösterme; yalnızca kayıtta kalır.</summary>
+    /// <summary>Never show; only kept in the log.</summary>
     Drop,
 }
 

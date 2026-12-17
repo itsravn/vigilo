@@ -13,7 +13,7 @@ internal static class TestSensors
     public static readonly SensorInfo CpuVoltage = new("/amdcpu/0/voltage/0", HardwareKind.Cpu, "Ryzen 7", SensorKind.Voltage, "Core (SVI2 TFN)", "V");
 }
 
-/// <summary>Geçici dosyada SQLite; her test kendi veritabanını açar.</summary>
+/// <summary>SQLite in a temp file; each test opens its own database.</summary>
 internal sealed class TempDatabase : IDisposable
 {
     public TempDatabase()

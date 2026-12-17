@@ -27,7 +27,7 @@ public sealed class ThreadCpuTests
     {
         if (OperatingSystem.IsWindows())
         {
-            return; // Gerçek donanıma bağlı değer test edilmez.
+            return; // Values that depend on real hardware are not tested.
         }
 
         Assert.Equal(0, ThreadCpu.Cycles());
@@ -40,8 +40,8 @@ public sealed class ThreadCpuTests
         Assert.Equal(10.0, ThreadCpu.WindowMs(cycles: 3_000_000_000 + 30_000_000, lastCycles: 3_000_000_000, cyclesPerMs: 3_000_000, fallbackMs: 31.25), 6);
 
     [Theory]
-    [InlineData(0L, 100L, 3_000_000.0)] // sayaç yok
-    [InlineData(200L, 100L, 0.0)] // oran yok
+    [InlineData(0L, 100L, 3_000_000.0)] // no counter
+    [InlineData(200L, 100L, 0.0)] // no ratio
     [InlineData(100L, 200L, 3_000_000.0)] // geri gitti
     public void Sayac_kullanilamazsa_surec_zamanina_duser(long cycles, long last, double perMs) =>
         Assert.Equal(15.625, ThreadCpu.WindowMs(cycles, last, perMs, 15.625));

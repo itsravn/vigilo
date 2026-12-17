@@ -4,8 +4,8 @@ using System.Windows.Media;
 namespace Vigilo.App.Ui;
 
 /// <summary>
-/// Son 10 dakikanın mini grafiği. Ağır grafik kütüphanesi yerine tek StreamGeometry ile çizilir;
-/// yalnızca panel açıkken ve veri değişince yeniden çizilir.
+/// Mini chart of the last 10 minutes. Drawn with a single StreamGeometry instead of a heavy charting library;
+/// redrawn only while the panel is open and the data changes.
 /// </summary>
 internal sealed class Sparkline : FrameworkElement
 {
@@ -34,9 +34,9 @@ internal sealed class Sparkline : FrameworkElement
         InvalidateVisual();
     }
 
-    /// <param name="values">Eskiden yeniye değerler (NaN = boşluk).</param>
-    /// <param name="min">Ölçek alt sınırı; NaN ise 0.</param>
-    /// <param name="max">Ölçek üst sınırı; NaN ise verinin en büyüğü.</param>
+    /// <param name="values">Values from oldest to newest (NaN = gap).</param>
+    /// <param name="min">Lower bound of the scale; 0 if NaN.</param>
+    /// <param name="max">Upper bound of the scale; the largest value if NaN.</param>
     public void SetValues(ReadOnlySpan<float> values, float min, float max)
     {
         if (_values.Length < values.Length)

@@ -28,7 +28,7 @@ public sealed class NetSourceTests
         Span<SensorReading> r = stackalloc SensorReading[2];
 
         Assert.Equal(2, source.Poll(r));
-        Assert.False(r[0].IsAvailable); // ilk okuma: fark yok
+        Assert.False(r[0].IsAvailable); // first read: no difference
 
         t += 2 * Stopwatch.Frequency;
         c.Rx += 4_000_000;
@@ -49,7 +49,7 @@ public sealed class NetSourceTests
         source.Poll(r);
 
         t += Stopwatch.Frequency;
-        c.Rx = 5; // arayüz değişti
+        c.Rx = 5; // interface changed
         source.Poll(r);
         Assert.False(r[0].IsAvailable);
 

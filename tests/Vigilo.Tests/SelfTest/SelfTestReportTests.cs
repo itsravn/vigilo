@@ -143,7 +143,7 @@ public sealed class SelfTestReportTests
     [Fact]
     public void Yedi_gunluk_veritabaninda_24_saatlik_pay_degerlendirilir()
     {
-        // 7 gün ham kayıt 280 MB olabilir; 24 saatlik payı 40 MB → geçer.
+        // 7 days of raw data can be 280 MB; the 24-hour share is 40 MB → passes.
         var checks = SelfTestReport.Evaluate(Input(i => i with { LongestRunHours = 168, RawSpanHours = 168, DatabaseMb = 280 }));
         Assert.Equal(CheckResult.Passed, Result(checks, "24 saat kesintisiz kayıt"));
     }

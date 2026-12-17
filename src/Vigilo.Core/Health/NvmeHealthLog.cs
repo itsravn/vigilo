@@ -3,11 +3,11 @@ using System.Buffers.Binary;
 namespace Vigilo.Core.Health;
 
 /// <summary>
-/// NVMe standart sayfalarının ayrıştırılması (NVM Express Base Specification):
-/// - SMART / Health Information log sayfası (02h): bayt 1–2 bileşik sıcaklık (Kelvin), 3 yedek alan (%),
-///   4 yedek alan eşiği (%), 5 ömür tüketimi (%, 255'e kadar).
-/// - Identify Controller (CNS 01h): bayt 266–267 WCTEMP (uyarı sıcaklığı, Kelvin; 0 = bildirilmiyor).
-/// Tüm üreticilerde aynı alanlar; satıcıya özel öznitelik yok.
+/// Parsing of the standard NVMe pages (NVM Express Base Specification):
+/// - SMART / Health Information log page (02h): bytes 1–2 composite temperature (Kelvin), 3 available spare (%),
+///   4 spare threshold (%), 5 percentage used (%, up to 255).
+/// - Identify Controller (CNS 01h): bytes 266–267 WCTEMP (warning temperature, Kelvin; 0 = not reported).
+/// Same fields for every vendor; no vendor-specific attributes.
 /// </summary>
 public static class NvmeHealthLog
 {

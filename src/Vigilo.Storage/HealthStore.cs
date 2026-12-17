@@ -4,15 +4,15 @@ using Vigilo.Core.Health;
 namespace Vigilo.Storage;
 
 /// <summary>
-/// Sağlık olayları ve kural durumları. Yazıcı bağlantısını kullanır; yalnızca StorageWorker iş parçacığından çağrılır.
-/// Olay türü metin, önem sayı olarak yazılır. Sensör anahtarı sensors tablosunda varsa sensor_id olarak bağlanır.
+/// Health events and rule states. Uses the writer connection; only called from the StorageWorker thread.
+/// The event kind is written as text, severity as a number. If the sensor key exists in the sensors table it is linked as sensor_id.
 /// </summary>
 public sealed class HealthStore(VigiloDatabase db)
 {
     public const int NotifyPending = 0;
     public const int NotifyDone = 1;
 
-    /// <summary>Olayları ve değişen durumları tek işlemde yazar; yarım kalırsa ikisi de yazılmaz.</summary>
+    /// <summary>Writes events and changed states in one transaction; if it fails halfway neither is written.</summary>
     public void Save(HealthRunResult result)
     {
         ArgumentNullException.ThrowIfNull(result);
@@ -79,7 +79,7 @@ public sealed class HealthStore(VigiloDatabase db)
         return states;
     }
 
-    /// <summary>Henüz gösterilmemiş (ertelenmiş) olaylar, eskiden yeniye.</summary>
+    /// <summary>Events not shown yet (postponed), oldest first.</summary>
     public List<(long Id, HealthEvent Event)> Unnotified()
     {
         var list = new List<(long, HealthEvent)>();
@@ -96,7 +96,7 @@ public sealed class HealthStore(VigiloDatabase db)
             var severity = (HealthSeverity)reader.GetInt32(4);
             if (!Enum.TryParse<HealthKind>(reader.GetString(3), out var kind) || !Enum.IsDefined(severity))
             {
-                continue; // Bozuk veya bilinmeyen değer; gösterilmez.
+                continue; // Corrupt or unknown value; not shown.
             }
 
             list.Add((reader.GetInt64(0), new HealthEvent(
@@ -114,10 +114,10 @@ public sealed class HealthStore(VigiloDatabase db)
         return list;
     }
 
-    /// <summary>Olayı bildirim süreci bitmiş olarak işaretler (gösterildi veya ayar gereği gösterilmeyecek).</summary>
+    /// <summary>Marks the event's notification as done (shown, or not to be shown per settings).</summary>
     public void MarkNotified(long id) => MarkNotified([id]);
 
-    /// <summary>Birden çok olayı tek işlemde işaretler.</summary>
+    /// <summary>Marks several events in one transaction.</summary>
     public void MarkNotified(IReadOnlyList<long> ids)
     {
         ArgumentNullException.ThrowIfNull(ids);

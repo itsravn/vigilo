@@ -1,28 +1,28 @@
 using System.Diagnostics;
 using System.Globalization;
 
-// PerfProbe: çalışan Vigilo sürecini dışarıdan ölçer ve performans bütçesiyle karşılaştırır.
-// Kullanım: dotnet run --project tools/PerfProbe -- [--minutes 5] [--process Vigilo.App] [--panel-open]
-// Çıkış kodu: 0 = GEÇTİ, 1 = KALDI, 2 = süreç bulunamadı.
+// PerfProbe: measures the running Vigilo process from outside and compares it with the performance budget.
+// Usage: dotnet run --project tools/PerfProbe -- [--minutes 5] [--process Vigilo.App] [--panel-open]
+// Exit code: 0 = PASS, 1 = FAIL, 2 = process not found.
 
 var inv = CultureInfo.InvariantCulture;
 double minutes = double.Parse(Arg("--minutes") ?? "5", inv);
 string processName = Arg("--process") ?? "Vigilo.App";
 bool panelOpen = args.Contains("--panel-open");
 
-// Bütçe (docs/PLAN.md, "Performans bütçesi ve ölçüm").
-double budgetAvgCpu = panelOpen ? 2.0 : 0.3;      // tüm makinenin yüzdesi
-double budgetPeakCore = panelOpen ? 5.0 : 1.0;    // tek çekirdeğin yüzdesi
+// Budget (docs/ARCHITECTURE.md, "Performance budget").
+double budgetAvgCpu = panelOpen ? 2.0 : 0.3;      // percentage of the whole machine
+double budgetPeakCore = panelOpen ? 5.0 : 1.0;    // percentage of a single core
 double budgetWorkingSetMb = panelOpen ? 120 : 60;
 
 var target = Process.GetProcessesByName(processName).FirstOrDefault();
 if (target is null)
 {
-    Console.Error.WriteLine($"'{processName}' süreci bulunamadı. Önce Vigilo'yu başlatın.");
+    Console.Error.WriteLine($"'{processName}' process not found. Start Vigilo first.");
     return 2;
 }
 
-Console.WriteLine($"Ölçülüyor: {processName} (PID {target.Id}), {minutes.ToString("0.#", inv)} dk, panel {(panelOpen ? "açık" : "kapalı")}");
+Console.WriteLine($"Measuring: {processName} (PID {target.Id}), {minutes.ToString("0.#", inv)} min, panel {(panelOpen ? "open" : "closed")}");
 
 var total = TimeSpan.FromMinutes(minutes);
 var interval = TimeSpan.FromSeconds(1);
@@ -44,7 +44,7 @@ while (clock.Elapsed < total)
     Thread.Sleep(interval);
     if (target.HasExited)
     {
-        Console.Error.WriteLine("Süreç ölçüm sırasında kapandı.");
+        Console.Error.WriteLine("The process exited during the measurement.");
         return 1;
     }
 
@@ -67,24 +67,24 @@ double avgWsMb = samples == 0 ? 0 : wsSum / samples / 1024.0 / 1024.0;
 
 bool ok = true;
 Console.WriteLine();
-Console.WriteLine("| Metrik | Ölçülen | Bütçe | Sonuç |");
+Console.WriteLine("| Metric | Measured | Budget | Result |");
 Console.WriteLine("| --- | --- | --- | --- |");
-Row("Ortalama CPU (makine %)", avgCpu, budgetAvgCpu, "0.000");
-Row("Anlık CPU tepesi (tek çekirdek %)", peakCore, budgetPeakCore, "0.00");
-// Bütçe Görev Yöneticisi'nin "Bellek" sütununa (özel çalışma kümesi) göre (karar 15.12.2026).
-Row("Bellek tepe, özel çalışma kümesi (MB)", peakPrivateWs / 1024.0 / 1024.0, budgetWorkingSetMb, "0.0");
-Console.WriteLine($"| Toplam çalışma kümesi tepe (MB) | {peakWsMb.ToString("0.0", inv)} | — | bilgi |");
-Console.WriteLine($"| Toplam çalışma kümesi ortalama (MB) | {avgWsMb.ToString("0.0", inv)} | — | bilgi |");
+Row("Average CPU (machine %)", avgCpu, budgetAvgCpu, "0.000");
+Row("CPU peak (single core %)", peakCore, budgetPeakCore, "0.00");
+// The budget is based on Task Manager's "Memory" column (private working set).
+Row("Memory peak, private working set (MB)", peakPrivateWs / 1024.0 / 1024.0, budgetWorkingSetMb, "0.0");
+Console.WriteLine($"| Total working set peak (MB) | {peakWsMb.ToString("0.0", inv)} | — | info |");
+Console.WriteLine($"| Total working set average (MB) | {avgWsMb.ToString("0.0", inv)} | — | info |");
 Console.WriteLine();
-Console.WriteLine("Disk yazma ve oyunda FPS farkı bu araçla ölçülmez (bkz. docs/PLAN.md).");
-Console.WriteLine(ok ? "KARAR: GEÇTİ" : "KARAR: KALDI");
+Console.WriteLine("Disk writes and in-game FPS difference are not measured by this tool (see docs/ARCHITECTURE.md).");
+Console.WriteLine(ok ? "VERDICT: PASS" : "VERDICT: FAIL");
 return ok ? 0 : 1;
 
 void Row(string name, double measured, double budget, string format)
 {
     bool pass = measured < budget;
     ok &= pass;
-    Console.WriteLine($"| {name} | {measured.ToString(format, inv)} | < {budget.ToString("0.###", inv)} | {(pass ? "geçti" : "KALDI")} |");
+    Console.WriteLine($"| {name} | {measured.ToString(format, inv)} | < {budget.ToString("0.###", inv)} | {(pass ? "pass" : "FAIL")} |");
 }
 
 string? Arg(string name)
@@ -117,7 +117,7 @@ internal static partial class Native
     [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
     private static partial bool GetProcessMemoryInfo(nint process, ref Counters counters, uint size);
 
-    /// <summary>Özel çalışma kümesi (bayt); okunamazsa 0.</summary>
+    /// <summary>Private working set (bytes); 0 if unreadable.</summary>
     public static long PrivateWorkingSet(Process process)
     {
         var c = new Counters { Cb = (uint)System.Runtime.InteropServices.Marshal.SizeOf<Counters>() };

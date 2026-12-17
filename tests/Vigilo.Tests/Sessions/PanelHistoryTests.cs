@@ -19,7 +19,7 @@ public sealed class PanelHistoryTests
             new(T0 + 10, 50f, 40f, 60f),
             new(T0 + 20, 70f, 60f, 95f),
             new(T0 + 950, 30f, 30f, 30f),
-            new(T0 - 5, 99f, 99f, 120f), // aralık dışı
+            new(T0 - 5, 99f, 99f, 120f), // out of range
         };
 
         var (values, peak) = PanelHistory.Bucket(points, T0, T0 + 1000, 10);

@@ -1,9 +1,9 @@
 namespace Vigilo.Core.Health.Rules;
 
 /// <summary>
-/// Boşta anormal yük: kullanıcı en az 10 dakikadır klavye/fareye dokunmamış, tam ekran bir şey (film) açık değil,
-/// ama ekran kartı son ~10 dakikanın en az %80'inde %30'un üzerinde çalışıyor. Arka planda takılı kalmış bir oyun,
-/// madenci ya da tarayıcı sekmesi olabilir. Kullanıcı bilgisayardayken sorun yok sayılır.
+/// Abnormal idle load: the user has not touched the keyboard/mouse for at least 10 minutes and nothing fullscreen
+/// (a movie) is open, yet the GPU runs above 30 % in at least 80 % of the last ~10 minutes. It could be a game stuck in
+/// the background, a miner or a browser tab. While the user is at the computer it is not considered a problem.
 /// </summary>
 public sealed class IdleLoadRule : IHealthRule
 {

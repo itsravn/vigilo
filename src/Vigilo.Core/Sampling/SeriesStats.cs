@@ -1,6 +1,6 @@
 namespace Vigilo.Core.Sampling;
 
-/// <summary>Bir sensörün son penceredeki özeti. Count == 0 ise veri yok.</summary>
+/// <summary>Summary of a sensor over the recent window. Count == 0 means no data.</summary>
 public readonly record struct SeriesStats(float Last, float Min, float Average, float Max, int Count)
 {
     public static SeriesStats Empty { get; } = new(float.NaN, float.NaN, float.NaN, float.NaN, 0);
@@ -28,10 +28,10 @@ public readonly record struct SeriesStats(float Last, float Min, float Average, 
     }
 }
 
-/// <summary>Panelin ve tanı metninin değer kaynağı (RingBuffer veya testte sahte veri).</summary>
+/// <summary>Value source for the panel and the diagnostic text (RingBuffer, or fake data in tests).</summary>
 public interface ISeriesReader
 {
-    /// <summary>Sensörün son değeri; index -1 veya veri yoksa NaN.</summary>
+    /// <summary>The sensor's latest value; NaN if index is -1 or there is no data.</summary>
     float Latest(int sensorIndex);
 
     SeriesStats Stats(int sensorIndex);

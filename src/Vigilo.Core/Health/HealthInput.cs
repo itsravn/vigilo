@@ -4,16 +4,16 @@ using Vigilo.Core.Sensors;
 
 namespace Vigilo.Core.Health;
 
-/// <summary>Kuralların kullandığı sensörlerin katalogdaki yeri (-1 = yok) ve kimliği.</summary>
+/// <summary>Catalog position (-1 = missing) and id of the sensors the rules use.</summary>
 public sealed record HealthSensors(int RamLoad, int CommitLoad, int GpuLoad, string? RamKey, string? CommitKey, string? GpuKey, string GpuName)
 {
-    /// <summary>GPU sıcaklık sensörünün kimliği (sıcaklık kayması için dakikalık geçmişten okunur).</summary>
+    /// <summary>Id of the GPU temperature sensor (read from minute history for temperature drift).</summary>
     public string? GpuTempKey { get; init; }
 
-    /// <summary>GPU çekirdek saati, sıcaklığı ve gücünün katalogdaki yeri (throttling sezgisi); -1 = yok.</summary>
+    /// <summary>Catalog position of GPU core clock, temperature and power (throttling heuristic); -1 = missing.</summary>
     public int GpuClock { get; init; } = -1;
 
-    /// <summary>GPU çekirdek saati sensörünün kimliği (throttling olayının sensörü).</summary>
+    /// <summary>Id of the GPU core clock sensor (the sensor of the throttling event).</summary>
     public string? GpuClockKey { get; init; }
 
     public int GpuTemp { get; init; } = -1;
@@ -23,8 +23,8 @@ public sealed record HealthSensors(int RamLoad, int CommitLoad, int GpuLoad, str
     public static HealthSensors None { get; } = new(-1, -1, -1, null, null, null, "");
 
     /// <summary>
-    /// RAM yükü: fiziksel bellek ("Memory" yükü, donanım adında "Virtual" geçmeyen). Taahhüt (commit): sanal bellek
-    /// yükü. GPU yükü: panelde gösterilen kartın yükü.
+    /// RAM load: physical memory ("Memory" load, hardware name without "Virtual"). Commit: virtual memory load.
+    /// GPU load: the load of the card shown in the panel.
     /// </summary>
     public static HealthSensors Resolve(IReadOnlyList<SensorInfo> sensors, DashboardLayout layout)
     {
@@ -79,8 +79,8 @@ public sealed record HealthSensors(int RamLoad, int CommitLoad, int GpuLoad, str
 }
 
 /// <summary>
-/// Bir değerlendirme anının girdisi. Seriler son ~10 dakikanın 2 sn'lik örnekleridir (RingBuffer kopyası; NaN = okunamadı).
-/// IdleSeconds: kullanıcının son klavye/fare girdisinden beri geçen süre.
+/// Input for one evaluation. Series are the 2 s samples of the last ~10 minutes (RingBuffer copy; NaN = unreadable).
+/// IdleSeconds: time since the user's last keyboard/mouse input.
 /// </summary>
 public sealed record HealthInput(
     long NowUnix,
@@ -92,30 +92,30 @@ public sealed record HealthInput(
     bool FullScreen)
 {
     /// <summary>
-    /// GPU yükü ve sıcaklığının dakikalık geçmişi (son 35 gün). Yalnızca günde bir dolu gelir; null iken kayma kuralı
-    /// bulgu üretmez. Veritabanından akış olarak okunur (~50 bin dakika belleğe toplanmaz); bir kez dolaşılır.
+    /// Minute history of GPU load and temperature (last 35 days). Only filled once a day; while null the drift rule
+    /// produces no finding. Streamed from the database (~50k minutes are not collected in memory); iterated once.
     /// </summary>
     public IEnumerable<MinutePoint>? GpuMinutes { get; init; }
 
-    /// <summary>Yavaş kademede okunan disk sağlığı değerleri; bu turda okuma yapılmadıysa null.</summary>
+    /// <summary>Disk health values read on the slow tier; null if no read happened this round.</summary>
     public IReadOnlyList<DiskSnapshot>? Disks { get; init; }
 
-    /// <summary>Pencere örneklerinin zamanları (Unix sn); seriler bunlarla hizalıdır (uzunluğu eşit veya seri boş).</summary>
+    /// <summary>Timestamps of the window samples (Unix s); series are aligned with them (same length, or the series is empty).</summary>
     public long[] Times { get; init; } = [];
 
-    /// <summary>GPU çekirdek saati (MHz), sıcaklığı (°C) ve gücü (W); sensör yoksa boş.</summary>
+    /// <summary>GPU core clock (MHz), temperature (°C) and power (W); empty if the sensor is missing.</summary>
     public float[] GpuClock { get; init; } = [];
 
     public float[] GpuTemp { get; init; } = [];
 
     public float[] GpuPower { get; init; } = [];
 
-    /// <summary>Kuralların baktığı pencere.</summary>
+    /// <summary>The window the rules look at.</summary>
     public const int WindowSeconds = 600;
 
     /// <summary>
-    /// RingBuffer'dan yalnızca son <see cref="WindowSeconds"/> içindeki örnekleri kopyalar (duraklatma veya uykudan
-    /// kalan eski örnekler alınmaz). Değerlendirme 10 dakikada bir olduğu için bellek ayırması sorun değil.
+    /// Copies only the samples within the last <see cref="WindowSeconds"/> from the RingBuffer (stale samples left over
+    /// from a pause or sleep are skipped). Evaluation runs every 10 minutes, so allocating here is fine.
     /// </summary>
     public static HealthInput From(RingBuffer ring, HealthSensors sensors, long nowUnix, double idleSeconds, bool fullScreen)
     {
@@ -148,16 +148,16 @@ public sealed record HealthInput(
     }
 }
 
-/// <summary>Bir sağlık kuralı. Her değerlendirmede izlediği her anahtar için bir bulgu ekler; veri yetersizse hiç eklemez.</summary>
+/// <summary>A health rule. Adds one finding per watched key on every evaluation; adds none if data is insufficient.</summary>
 public interface IHealthRule
 {
     void Evaluate(HealthInput input, List<HealthFinding> output);
 }
 
-/// <summary>Seri yardımcıları.</summary>
+/// <summary>Series helpers.</summary>
 public static class SeriesMath
 {
-    /// <summary>Okunabilen örnek sayısı ve eşiğe eşit/üstü olanların oranı ile ortalama.</summary>
+    /// <summary>Number of readable samples, the share at or above the threshold, and the average.</summary>
     public static (int Valid, double FractionAtOrAbove, double Average) Above(ReadOnlySpan<float> values, float threshold)
     {
         int valid = 0, above = 0;
@@ -181,5 +181,5 @@ public static class SeriesMath
     }
 }
 
-/// <summary>Bir dakikanın yük ortalaması, yük en düşüğü ve sıcaklık ortalaması.</summary>
+/// <summary>A minute's average load, minimum load and average temperature.</summary>
 public readonly record struct MinutePoint(long Ts, float LoadAvg, float LoadMin, float TempAvg);

@@ -14,7 +14,7 @@ public sealed class RecordingStatsTests
         var sensors = StorageFixture.Temperatures(2);
         long t0 = StorageFixture.T0;
         StorageFixture.WriteTicks(db, sensors, t0, t0 + 3_600, 2, (_, _) => 50);              // 1 saat
-        StorageFixture.WriteTicks(db, sensors, t0 + 7_200, t0 + 7_200 + 18_000, 2, (_, _) => 50); // 1 saat boşluk, sonra 5 saat
+        StorageFixture.WriteTicks(db, sensors, t0 + 7_200, t0 + 7_200 + 18_000, 2, (_, _) => 50); // 1 hour gap, then 5 hours
 
         var stats = RecordingStatsQuery.Load(db.Connection, maxGapSeconds: 10);
 

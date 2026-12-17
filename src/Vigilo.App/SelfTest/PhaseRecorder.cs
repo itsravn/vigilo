@@ -5,9 +5,9 @@ using Vigilo.Core.SelfTest;
 namespace Vigilo.App.SelfTest;
 
 /// <summary>
-/// Bir öz test dönemi boyunca Vigilo'nun kendi CPU, bellek, disk ve GDI kullanımını ölçer.
-/// Ölçüm 2 sn'de bir, ayrı ve düşük öncelikli bir iş parçacığında yapılır; maliyeti sonuçlara dahildir
-/// (yani rapor Vigilo'yu olduğundan biraz kötü gösterebilir, iyi değil).
+/// Measures Vigilo's own CPU, memory, disk and GDI usage during one self-test phase.
+/// Sampling happens every 2 s on a separate low-priority thread; its cost is included in the results
+/// (so the report may make Vigilo look slightly worse than it is, never better).
 /// </summary>
 internal sealed class PhaseRecorder(Func<bool> isPaused, Func<long> flushes, Func<long> maintenances) : IDisposable
 {
@@ -33,7 +33,7 @@ internal sealed class PhaseRecorder(Func<bool> isPaused, Func<long> flushes, Fun
     {
         if (s_cyclesPerMs <= 0)
         {
-            // Ölçüm başlamadan önce: kalibrasyonun ~50 ms'si ilk pencereye ya da ortalamaya girmesin.
+            // Before measuring starts: keep the ~50 ms calibration out of the first window and the average.
             s_cyclesPerMs = ThreadCpu.CalibrateCyclesPerMs();
         }
 
@@ -55,11 +55,11 @@ internal sealed class PhaseRecorder(Func<bool> isPaused, Func<long> flushes, Fun
         _thread.Start();
     }
 
-    /// <summary>Panel erken kapandı gibi dönemi geçersiz kılan bir olay.</summary>
+    /// <summary>An event that invalidates the phase, such as the panel closing early.</summary>
     public void MarkInterrupted() => _interrupted = true;
 
-    /// <summary>Dönemi bitirir. fullScreenMinutes: dönem boyunca tam ekran uygulamanın açık olduğu süre.</summary>
-    /// <param name="peakBudgetPercent">Tek çekirdek tepe bütçesi; bunu aşan pencereler sayılır.</param>
+    /// <summary>Ends the phase. fullScreenMinutes: how long a fullscreen app was open during the phase.</summary>
+    /// <param name="peakBudgetPercent">Single-core peak budget; windows above it are counted.</param>
     public PhaseMeasurement Stop(out double fullScreenMinutes, double peakBudgetPercent)
     {
         _stop.Set();
@@ -111,7 +111,7 @@ internal sealed class PhaseRecorder(Func<bool> isPaused, Func<long> flushes, Fun
         return sorted[Math.Min(sorted.Length - 1, (int)Math.Ceiling(sorted.Length * 0.95) - 1)];
     }
 
-    /// <summary>Süreç döngüsünü milisaniyeye çevirme oranı; ilk ölçümden önce bir kez hesaplanır (~50 ms).</summary>
+    /// <summary>Ratio for converting process cycles to milliseconds; computed once before the first measurement (~50 ms).</summary>
     private static double s_cyclesPerMs;
 
     private void Loop()
@@ -133,8 +133,8 @@ internal sealed class PhaseRecorder(Func<bool> isPaused, Func<long> flushes, Fun
             long f = flushes(), m = maintenances();
             if (ms > 0)
             {
-                // Süreç CPU zamanı 15,6 ms adımlarla sayılır: tek pencereye iki adım düşünce gerçek iş ~10 ms iken %1,56
-                // görünüyordu. Döngü sayacı bu basamaklanmadan etkilenmez.
+                // Process CPU time is counted in 15.6 ms steps: when two steps landed in one window, ~10 ms of real work showed up
+                // as 1.56 %. The cycle counter is not affected by this quantization.
                 double cpuMs = ThreadCpu.WindowMs(cycles, lastCycles, s_cyclesPerMs, (cpu - lastCpu).TotalMilliseconds);
                 double percent = cpuMs / ms * 100.0;
                 _windows.Add(percent);

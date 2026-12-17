@@ -88,7 +88,7 @@ public sealed class SamplerServiceTests
 
         Assert.Equal([true, true, true, true], sink.Samples.Select(s => s.Updated[0]));
         Assert.Equal([true, false, false, true], sink.Samples.Select(s => s.Updated[1]));
-        // Okunmayan tikte son değer korunur.
+        // On a tick where it is not read, the last value is kept.
         Assert.Equal([55f, 55f, 55f, 99f], sink.Samples.Select(s => s.Values[1]));
     }
 

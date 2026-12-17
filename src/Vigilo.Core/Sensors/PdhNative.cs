@@ -2,7 +2,7 @@ using System.Runtime.InteropServices;
 
 namespace Vigilo.Core.Sensors;
 
-/// <summary>pdh.dll P/Invoke tanımları. Yalnızca PdhSource kullanır.</summary>
+/// <summary>pdh.dll P/Invoke definitions. Used only by PdhSource.</summary>
 internal static partial class PdhNative
 {
     public const uint ErrorSuccess = 0;

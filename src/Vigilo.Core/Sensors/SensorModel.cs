@@ -1,6 +1,6 @@
 namespace Vigilo.Core.Sensors;
 
-/// <summary>Vigilo'nun kullandığı donanım sınıfları. Kaynaktan bağımsızdır.</summary>
+/// <summary>Hardware classes Vigilo uses. Independent of the source.</summary>
 public enum HardwareKind
 {
     Other = 0,
@@ -12,7 +12,7 @@ public enum HardwareKind
     Motherboard,
 }
 
-/// <summary>Sensörün ölçtüğü büyüklük.</summary>
+/// <summary>The quantity a sensor measures.</summary>
 public enum SensorKind
 {
     Other = 0,
@@ -33,24 +33,24 @@ public enum SensorKind
     TimeSpan,
 }
 
-/// <summary>Bir kaynağın çalışma durumu.</summary>
+/// <summary>Operating state of a source.</summary>
 public enum SourceStatus
 {
-    /// <summary>Open() henüz çağrılmadı veya Close() çağrıldı.</summary>
+    /// <summary>Open() has not been called yet, or Close() was called.</summary>
     Closed = 0,
 
-    /// <summary>Tüm sensörler okunabiliyor.</summary>
+    /// <summary>All sensors can be read.</summary>
     Full,
 
-    /// <summary>Kaynak çalışıyor ama bazı sensörler okunamıyor (örneğin PawnIO yok).</summary>
+    /// <summary>The source works but some sensors cannot be read (for example, no PawnIO).</summary>
     Limited,
 
-    /// <summary>Kaynak hiç açılamadı. Poll() sıfır okuma döndürür.</summary>
+    /// <summary>The source could not be opened at all. Poll() returns zero readings.</summary>
     Unavailable,
 }
 
 /// <summary>
-/// Bir sensörün kararlı tanımı. <see cref="Id"/> yeniden başlatmada değişmez ve veritabanında anahtar olarak kullanılır.
+/// Stable description of a sensor. <see cref="Id"/> does not change across restarts and is used as a key in the database.
 /// </summary>
 public sealed record SensorInfo(
     string Id,
@@ -61,8 +61,8 @@ public sealed record SensorInfo(
     string Unit);
 
 /// <summary>
-/// Tek bir anlık okuma. Okumalar, kaynağın <see cref="ISensorSource.Sensors"/> listesiyle aynı sıradadır.
-/// Değer okunamıyorsa <see cref="float.NaN"/> taşır.
+/// A single instantaneous reading. Readings are in the same order as the source's <see cref="ISensorSource.Sensors"/> list.
+/// Carries <see cref="float.NaN"/> if the value cannot be read.
 /// </summary>
 public readonly record struct SensorReading(float Value)
 {

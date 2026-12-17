@@ -77,7 +77,7 @@ public sealed class RingBufferTests
     {
         var ring = new RingBuffer(4);
         ring.Initialize([TestSensors.GpuTemp, TestSensors.GpuLoad]);
-        Push(ring, 1, 99, 1);   // pencereden düşecek
+        Push(ring, 1, 99, 1);   // will fall out of the window
         Push(ring, 2, 50, float.NaN);
         Push(ring, 3, 70, float.NaN);
         Push(ring, 4, float.NaN, float.NaN);

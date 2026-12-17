@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Core: sensör soyutlaması ve modeller. Hiçbir Vigilo projesine bağlı değildir. -->
+  <!-- Core: sensor abstraction and models. Depends on no other Vigilo project. -->
   <PropertyGroup>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>

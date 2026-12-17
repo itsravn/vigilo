@@ -4,14 +4,15 @@ using Vigilo.Core.Dashboard;
 namespace Vigilo.Core.Health.Rules;
 
 /// <summary>
-/// GPU sıcaklık kayması: aynı yük kovasında (10'luk; yalnızca %50 ve üzeri) son 7 günün ortalama sıcaklığı,
-/// 8–35. günlerin ortalamasından 5 °C'den fazla yüksekse uyarı. Mutlak eşik yok; karşılaştırma kartın kendi geçmişiyle.
-/// - Yük geçişindeki dakikalar sayılmaz: dakikanın en düşük yükü de aynı kovada olmalı.
-/// - İki tarafta da en az 3 saat veri gerekir; yoksa bulgu yok.
-/// - Değer histerezisi: > 5 °C açık, &lt; 3 °C kapalı, arada bulgu üretilmez (durum değişmez).
-/// - Veri yetersizse kapalı bulgu üretilir; yoksa açık kalmış bir durum aylarca bayatlar ve yeni kaymayı susturur.
-/// - Yükü kova sınırında (ör. 50 civarında) oynayan dakikalar da geçiş sayılıp elenir; bilerek tutucu.
-/// Boşta sıcaklık ortam sıcaklığıyla çok oynadığı için düşük yük kovaları bilerek dışarıda.
+/// GPU temperature drift: warns if, within the same load bucket (buckets of 10; only 50 % and above), the average
+/// temperature of the last 7 days is more than 5 °C higher than the average of days 8–35. No absolute threshold; the
+/// card is compared with its own history.
+/// - Minutes in a load transition do not count: the minute's lowest load must be in the same bucket too.
+/// - Needs at least 3 hours of data on both sides; otherwise no finding.
+/// - Value hysteresis: > 5 °C on, &lt; 3 °C off, no finding in between (state unchanged).
+/// - With insufficient data an "off" finding is produced; otherwise a stale "on" state would linger for months and mute new drift.
+/// - Minutes whose load wobbles around a bucket edge (e.g. around 50) also count as transitions and are dropped; deliberately conservative.
+/// Idle temperature swings a lot with room temperature, so low load buckets are deliberately excluded.
 /// </summary>
 public sealed class TempDriftRule : IHealthRule
 {
@@ -23,12 +24,12 @@ public sealed class TempDriftRule : IHealthRule
     public const int RecentDays = 7;
     public const int ReferenceDays = 35;
 
-    // Değerlendirme günde bir olduğundan ardışık iki tur arası 24 saatten biraz kısa olabilir; pay bırakılır,
-    // yoksa kapanma ve yeniden uyarı birer gün kayar.
+    // Evaluation runs once a day, so two consecutive rounds can be slightly less than 24 hours apart; some slack is left,
+    // otherwise clearing and re-warning would each slip by a day.
     public static readonly TimeSpan Cooldown = TimeSpan.FromHours((7 * 24) - 12);
     public static readonly TimeSpan ClearAfter = TimeSpan.FromHours(20);
 
-    /// <summary>Yük yüzdesinin 10'luk kovası (0–9; %100 son kovaya, 90–100'e girer); okunamazsa -1.</summary>
+    /// <summary>Bucket of 10 for the load percentage (0–9; 100 % falls into the last bucket, 90–100); -1 if unreadable.</summary>
     public static int Bucket(float load) => float.IsNaN(load) ? -1 : Math.Clamp((int)(load / 10f), 0, 9);
 
     public void Evaluate(HealthInput input, List<HealthFinding> output)
@@ -84,7 +85,7 @@ public sealed class TempDriftRule : IHealthRule
         bool active = worstDelta > OnDelta;
         if (!active && worstDelta >= OffDelta)
         {
-            return; // ara bölge: durum değişmesin
+            return; // middle zone: keep the state
         }
 
         int upper = worst == 9 ? 100 : (worst * 10) + 9;

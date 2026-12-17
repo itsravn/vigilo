@@ -4,7 +4,7 @@ using Vigilo.Core.Sensors;
 
 namespace Vigilo.Tests.Fakes;
 
-/// <summary>Sensör indeksine göre sabit seri veren ISeriesReader; son eleman "anlık" değerdir.</summary>
+/// <summary>ISeriesReader returning a fixed series per sensor index; the last element is the "current" value.</summary>
 internal sealed class FakeSeries : ISeriesReader
 {
     private readonly Dictionary<int, float[]> _series = [];
@@ -26,7 +26,7 @@ internal sealed class FakeSeries : ISeriesReader
         _series.TryGetValue(sensorIndex, out var v) ? SeriesStats.From(v) : SeriesStats.Empty;
 }
 
-/// <summary>Tipik bir oyun bilgisayarının sensör kataloğu (AMD CPU + Intel iGPU + NVIDIA GPU + PDH).</summary>
+/// <summary>Sensor catalog of a typical gaming PC (AMD CPU + Intel iGPU + NVIDIA GPU + PDH).</summary>
 internal static class DashboardCatalog
 {
     public static List<SensorInfo> Full() =>

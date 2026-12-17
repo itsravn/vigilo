@@ -5,8 +5,8 @@ using Vigilo.Core.Platform;
 namespace Vigilo.Storage;
 
 /// <summary>
-/// Veritabanına dokunan tek iş parçacığı (Lowest öncelik): 60 sn'de bir BatchWriter.Flush, saatte bir bakım.
-/// Hatalar uygulamayı çökertmez; son hata <see cref="LastError"/>'da tutulur.
+/// The only thread that touches the database (Lowest priority): BatchWriter.Flush every 60 s, maintenance every hour.
+/// Errors do not crash the app; the last error is kept in <see cref="LastError"/>.
 /// </summary>
 public sealed class StorageWorker : IDisposable
 {
@@ -35,7 +35,7 @@ public sealed class StorageWorker : IDisposable
         _maintenanceInterval = maintenanceInterval ?? TimeSpan.FromHours(1);
         _retention = retention ?? RetentionPolicy.Default;
 
-        // İlk bakım 5 dk sonra: açılışta disk ve CPU'yu meşgul etmemek için. Zamanlama monoton saatle yapılır.
+        // First maintenance after 5 min, to keep disk and CPU free at startup. Scheduling uses the monotonic clock.
         _nextMaintenanceTimestamp = After(TimeSpan.FromMinutes(5));
     }
 
@@ -49,19 +49,19 @@ public sealed class StorageWorker : IDisposable
     private long _flushRuns;
     private readonly ConcurrentQueue<Action<VigiloDatabase>> _posted = new();
 
-    /// <summary>Son sıfırlamadan beri en uzun flush süresi (öz test tanısı).</summary>
+    /// <summary>Longest flush time since the last reset (self-test diagnostics).</summary>
     public TimeSpan MaxFlushDuration => Stopwatch.GetElapsedTime(0, Interlocked.Read(ref _maxFlushTicks));
 
-    /// <summary>Son sıfırlamadan beri en uzun bakım süresi; bakım hiç çalışmadıysa sıfır.</summary>
+    /// <summary>Longest maintenance time since the last reset; zero if maintenance never ran.</summary>
     public TimeSpan MaxMaintenanceDuration => Stopwatch.GetElapsedTime(0, Interlocked.Read(ref _maxMaintenanceTicks));
 
-    /// <summary>Son sıfırlamadan beri çalışan bakım sayısı.</summary>
+    /// <summary>Number of maintenance runs since the last reset.</summary>
     public int MaintenanceRuns => Volatile.Read(ref _maintenanceRuns);
 
-    /// <summary>Başlangıçtan beri flush sayısı (sıfırlanmaz; öz testte pencere başına fark alınır).</summary>
+    /// <summary>Number of flushes since startup (never reset; the self-test takes the difference per window).</summary>
     public long FlushRuns => Interlocked.Read(ref _flushRuns);
 
-    /// <summary>En çok işlemci döngüsü harcayan flush (bekleme ve disk G/Ç beklemesi sayılmaz).</summary>
+    /// <summary>The flush that spent the most processor cycles (waiting and disk I/O waits not counted).</summary>
     public long MaxFlushCycles => Volatile.Read(ref _maxFlushCycles);
 
     public long MaxMaintenanceCycles => Volatile.Read(ref _maxMaintenanceCycles);
@@ -106,9 +106,9 @@ public sealed class StorageWorker : IDisposable
     }
 
     /// <summary>
-    /// Veritabanı işini kayıt iş parçacığına bırakır (yazıcı bağlantısına yalnızca o dokunur). Bir sonraki flush'tan
-    /// hemen sonra, en geç bir flush aralığı içinde çalışır. Hata fırlatırsa LastError'a yazılır, iş parçacığı durmaz.
-    /// Kapanışta kuyrukta kalan işler son flush'tan önce çalıştırılır (ör. oyun oturumunun kapanışı kaybolmasın).
+    /// Hands database work to the storage thread (only it touches the writer connection). Runs right after the next flush,
+    /// within one flush interval at most. If it throws, the error goes to LastError and the thread keeps running.
+    /// On shutdown, queued work runs before the final flush (e.g. so a game session's close is not lost).
     /// </summary>
     public void Post(Action<VigiloDatabase> work)
     {
@@ -124,7 +124,7 @@ public sealed class StorageWorker : IDisposable
         }
     }
 
-    /// <summary>Bir tur: flush, bırakılan işler ve zamanı geldiyse bakım. Testler doğrudan çağırır.</summary>
+    /// <summary>One round: flush, posted work and maintenance if due. Tests call it directly.</summary>
     public void RunOnce()
     {
         FlushNow();
@@ -160,17 +160,17 @@ public sealed class StorageWorker : IDisposable
     }
 
     /// <summary>
-    /// Bakım, flush'tan bu kadar sonra çalışır: ikisi aynı 2 sn'ye denk gelip CPU tepesini üst üste
-    /// bindirmesin (örnekleme turu her 2 sn'de zaten çalışıyor).
+    /// Maintenance runs this long after a flush, so the two do not land in the same 2 s and stack their CPU peaks
+    /// (the sampling round already runs every 2 s).
     /// </summary>
     private static readonly TimeSpan MaintenanceOffset = TimeSpan.FromSeconds(15);
 
     private static readonly TimeSpan FirstFlushDelay = TimeSpan.FromSeconds(20);
 
-    /// <summary>İlk flush'a kadar beklenecek süre: 20 sn, flush aralığı daha kısaysa o.</summary>
+    /// <summary>Delay before the first flush: 20 s, or the flush interval if that is shorter.</summary>
     public static TimeSpan FirstFlushWait(TimeSpan flushInterval) => flushInterval < FirstFlushDelay ? flushInterval : FirstFlushDelay;
 
-    /// <summary>Durdurur ve kalan örnekleri yazar (kapanışta en fazla bir flush aralığı kadar veri kaybı hedefi).</summary>
+    /// <summary>Stops and writes the remaining samples (target: lose at most one flush interval of data on shutdown).</summary>
     public void Stop()
     {
         var thread = _thread;
@@ -193,7 +193,7 @@ public sealed class StorageWorker : IDisposable
 
     private void Loop()
     {
-        // İlk flush erken: yazma yolunun bir kerelik derlemesi açılışın içinde kalır, sonraki tepelere eklenmez.
+        // Early first flush: the one-off compilation of the write path stays inside startup instead of adding to later peaks.
         var wait = FirstFlushWait(_flushInterval);
         while (!_stop.Wait(wait))
         {
@@ -215,7 +215,7 @@ public sealed class StorageWorker : IDisposable
         {
             action();
         }
-#pragma warning disable CA1031 // Disk/SQLite hatası toplayıcıyı ve uygulamayı durdurmamalı.
+#pragma warning disable CA1031 // A disk/SQLite error must not stop the collector or the app.
         catch (Exception ex)
 #pragma warning restore CA1031
         {

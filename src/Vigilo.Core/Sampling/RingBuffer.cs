@@ -3,17 +3,17 @@ using Vigilo.Core.Sensors;
 namespace Vigilo.Core.Sampling;
 
 /// <summary>
-/// Son N örneği (varsayılan 10 dk / 2 sn = 300) bellekte tutar. Panel açıldığında grafikler buradan anında çizilir.
-/// Yazan: toplayıcı iş parçacığı. Okuyan: UI. Kilit kısa tutulur ve bellek ayırmaz.
+/// Keeps the last N samples in memory (default 10 min / 2 s = 300). When the panel opens, charts are drawn from here instantly.
+/// Writer: the collector thread. Reader: the UI. The lock is held briefly and nothing is allocated.
 /// </summary>
 public sealed class RingBuffer : ISampleSink, ISeriesReader
 {
     private readonly Lock _gate = new();
     private readonly int _capacity;
     private long[] _timestamps = [];
-    private float[] _values = []; // [örnek * sensörSayısı + sensör]
+    private float[] _values = []; // [sample * sensorCount + sensor]
     private int _sensorCount;
-    private int _head; // bir sonraki yazılacak satır
+    private int _head; // next row to write
     private int _count;
 
     public RingBuffer(int capacity)
@@ -76,9 +76,9 @@ public sealed class RingBuffer : ISampleSink, ISeriesReader
     }
 
     /// <summary>
-    /// Birden çok sensörün geçmişini tek kilitte, aynı örnek satırlarıyla hizalı kopyalar (aralarda yeni örnek
-    /// eklenip seriler kaymasın diye). <paramref name="values"/>[j], <paramref name="sensorIndexes"/>[j] için hedeftir;
-    /// indeks negatifse o hedefe dokunulmaz. Kopyalanan örnek sayısını döndürür.
+    /// Copies the history of several sensors under one lock, aligned on the same sample rows (so a new sample arriving
+    /// in between cannot shift the series). <paramref name="values"/>[j] is the target for <paramref name="sensorIndexes"/>[j];
+    /// a negative index leaves that target untouched. Returns the number of samples copied.
     /// </summary>
     public int CopyHistory(ReadOnlySpan<int> sensorIndexes, Span<long> timestamps, float[][] values)
     {
@@ -115,7 +115,7 @@ public sealed class RingBuffer : ISampleSink, ISeriesReader
         }
     }
 
-    /// <summary>Bir sensörün geçmişini eskiden yeniye kopyalar. Kopyalanan örnek sayısını döndürür.</summary>
+    /// <summary>Copies a sensor's history from oldest to newest. Returns the number of samples copied.</summary>
     public int CopyHistory(int sensorIndex, Span<long> timestamps, Span<float> values)
     {
         lock (_gate)
@@ -137,7 +137,7 @@ public sealed class RingBuffer : ISampleSink, ISeriesReader
 
     float ISeriesReader.Latest(int sensorIndex) => Latest(sensorIndex).Value;
 
-    /// <summary>Penceredeki son/min/ort/maks. UI iş parçacığından çağrılır.</summary>
+    /// <summary>Last/min/avg/max in the window. Called from the UI thread.</summary>
     public SeriesStats Stats(int sensorIndex)
     {
         lock (_gate)
@@ -170,7 +170,7 @@ public sealed class RingBuffer : ISampleSink, ISeriesReader
         }
     }
 
-    /// <summary>Sensörün son değeri; hiç örnek yoksa okunamaz.</summary>
+    /// <summary>The sensor's latest value; unreadable if there are no samples.</summary>
     public SensorReading Latest(int sensorIndex)
     {
         lock (_gate)

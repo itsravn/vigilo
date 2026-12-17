@@ -1,9 +1,9 @@
 namespace Vigilo.Core.Health;
 
 /// <summary>
-/// Bulguları önceki durumlarla birleştirir: hangi olayların kaydedileceğini ve yeni durumları döndürür.
-/// Bulgusu gelmeyen anahtarların durumu değişmez (ör. sensörü bu turda okunamayan kural).
-/// Saf hesaplama; veritabanı ve saat dışarıdan gelir.
+/// Merges findings with previous states: returns which events to record and the new states.
+/// Keys without a finding keep their state (e.g. a rule whose sensor could not be read this round).
+/// Pure computation; the database and the clock come from outside.
 /// </summary>
 public static class HealthEngine
 {
@@ -25,7 +25,7 @@ public static class HealthEngine
                 events.Add(emit);
             }
 
-            // Hiç açılmamış anahtar için durum satırı yazılmaz.
+            // No state row is written for a key that never turned on.
             bool changedState = previous is null ? next.Active : next != previous;
             if (changedState)
             {

@@ -3,7 +3,7 @@ using Microsoft.Win32;
 
 namespace Vigilo.App.Ui;
 
-/// <summary>Panel renkleri (onaylı tasarımdaki koyu/açık temalar). Windows'un görev çubuğu temasını izler.</summary>
+/// <summary>Panel colors (dark/light themes from the approved design). Follows Windows' taskbar theme.</summary>
 internal sealed record Theme(
     Brush Panel,
     Brush Card,

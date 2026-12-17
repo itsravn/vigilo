@@ -13,9 +13,9 @@ using Vigilo.Core.SelfTest;
 namespace Vigilo.App.Ui;
 
 /// <summary>
-/// Tepsi simgesinin üstünde açılan panel (onaylı tasarım: 360 px, 2×3 kart, son 10 dk grafikleri).
-/// XAML yerine kodla kurulur; her açılışta yeniden oluşturulur ve kapanınca tamamen bırakılır,
-/// böylece panel kapalıyken UI ağacı bellekte durmaz. Yenileme zamanlayıcısı yalnızca açıkken çalışır.
+/// The panel that opens above the tray icon (approved design: 360 px, 2×3 cards, last 10 min charts).
+/// Built in code instead of XAML; recreated on every open and fully released on close,
+/// so no UI tree stays in memory while the panel is closed. The refresh timer runs only while it is open.
 /// </summary>
 internal sealed class FlyoutWindow : Window
 {
@@ -56,11 +56,11 @@ internal sealed class FlyoutWindow : Window
     private bool _closing;
     private readonly bool _prewarm;
 
-    /// <param name="closeOnDeactivate">Öz testte false: panel odak kaybında kapanmaz, test kapatır.</param>
-    /// <param name="rendered">İlk kare çizildiğinde açılış süresiyle (ms) çağrılır.</param>
+    /// <param name="closeOnDeactivate">False in the self-test: the panel does not close on focus loss, the test closes it.</param>
+    /// <param name="rendered">Called with the open time (ms) when the first frame is drawn.</param>
     /// <param name="prewarm">
-    /// Isıtma: pencere ekran dışında, etkinleştirilmeden bir kez çizilir. Kod derlenmiş, yazı tipi ve
-    /// çizim altyapısı yüklenmiş olur; kullanıcının ilk tıklaması soğuk açılış olmaz.
+    /// Warm-up: the window is drawn once off-screen without being activated. Code is compiled and fonts and the
+    /// rendering stack are loaded, so the user's first click is not a cold open.
     /// </param>
     public FlyoutWindow(IPanelHost host, Theme theme, Stopwatch openClock, bool closeOnDeactivate = true, Action<PanelOpenPhases>? rendered = null, bool prewarm = false)
     {
@@ -107,7 +107,7 @@ internal sealed class FlyoutWindow : Window
         Content = BuildContent();
         SizeChanged += (_, e) =>
         {
-            // Geçmiş görünümüne geçişte yükseklik değişir; panel tepsinin üstünde kalsın.
+            // The height changes when switching to the history view; keep the panel above the tray.
             if (!_prewarm && e.HeightChanged && IsLoaded)
             {
                 PlaceAboveTray(e.NewSize.Height);
@@ -138,7 +138,7 @@ internal sealed class FlyoutWindow : Window
                 return;
             }
 
-            // Show öncesi ölçülen yükseklik yazı tipi yüklemesiyle birkaç piksel değişebilir; gerçek boyutla düzelt.
+            // The height measured before Show can shift a few pixels as fonts load; correct it with the real size.
             PlaceAboveTray(ActualHeight);
             Activate();
         };
@@ -162,7 +162,7 @@ internal sealed class FlyoutWindow : Window
         };
     }
 
-    /// <summary>Esc ve odak kaybı art arda gelebilir; kapanmakta olan pencereye ikinci Close çağrısı istisna fırlatır.</summary>
+    /// <summary>Esc and focus loss can arrive back to back; a second Close on a closing window throws.</summary>
     public void CloseOnce()
     {
         if (!_closing)
@@ -172,7 +172,7 @@ internal sealed class FlyoutWindow : Window
         }
     }
 
-    /// <summary>Alt+F4 dahil her kapanışta işaretlenir; kapanırken gelen Deactivated ikinci Close çağırmaz.</summary>
+    /// <summary>Set on every close, Alt+F4 included; a Deactivated arriving while closing does not call Close again.</summary>
     protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
     {
         _closing = true;
@@ -181,8 +181,8 @@ internal sealed class FlyoutWindow : Window
 
     protected override void OnContentRendered(EventArgs e)
     {
-        // Zamanlayıcı olaydan önce başlatılır: ContentRendered işleyicisi pencereyi kapatırsa (ısıtma)
-        // OnClosed onu durdurur. Isıtma penceresi zaten hiç yenilenmez.
+        // The timer is started before the event: if the ContentRendered handler closes the window (warm-up),
+        // OnClosed stops it. The warm-up window is never refreshed anyway.
         if (!_prewarm && !_closing)
         {
             _timer.Start();
@@ -198,7 +198,7 @@ internal sealed class FlyoutWindow : Window
         base.OnClosed(e);
     }
 
-    /// <summary>Kopyalama sonucunu başlıkta 2 sn gösterir ("Kopyalandı" veya "Kopyalanamadı").</summary>
+    /// <summary>Shows the copy result in the header for 2 s ("Kopyalandı" or "Kopyalanamadı").</summary>
     public void ShowCopyResult(bool ok)
     {
         if (_closing)
@@ -218,14 +218,14 @@ internal sealed class FlyoutWindow : Window
         _copyButton.Background = Brushes.Transparent;
     }
 
-    /// <summary>Pencereyi göstermeden önce içeriği ölçüp sağ alta yerleştirir (ilk karede atlama olmaz).</summary>
+    /// <summary>Measures the content before showing the window and places it bottom right (no jump on the first frame).</summary>
     public void PlaceBeforeShow()
     {
         var content = (FrameworkElement)Content;
         content.Measure(new Size(PanelWidth - 2, double.PositiveInfinity));
         if (_prewarm)
         {
-            // Hiçbir ekranda görünmesin (Windows'un simge durumundaki pencereler için kullandığı konum).
+            // Not visible on any screen (the position Windows uses for minimized windows).
             Left = OffscreenPosition;
             Top = OffscreenPosition;
             return;
@@ -240,7 +240,7 @@ internal sealed class FlyoutWindow : Window
     {
         var root = new StackPanel { Margin = new Thickness(12) };
 
-        // Başlık
+        // Header
         var header = new DockPanel { LastChildFill = false, Margin = new Thickness(0, 0, 0, 10) };
         var brand = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         brand.Children.Add(Icons.Create(Icons.Logo, _theme.Accent, 16));
@@ -266,7 +266,7 @@ internal sealed class FlyoutWindow : Window
         root.Children.Add(header);
         ResetCopyLabel();
 
-        // Kartlar: 2 sütun × 3 satır
+        // Cards: 2 columns × 3 rows
         var grid = new Grid();
         grid.ColumnDefinitions.Add(new ColumnDefinition());
         grid.ColumnDefinitions.Add(new ColumnDefinition());
@@ -319,7 +319,7 @@ internal sealed class FlyoutWindow : Window
 
     private PanelView _view = PanelView.Live;
 
-    /// <summary>Canlı kartlar, Geçmiş ve Ayarlar arasında geçiş. Canlı yenileme yalnızca canlı görünümde çalışır.</summary>
+    /// <summary>Switches between live cards, History and Settings. Live refresh only runs in the live view.</summary>
     private void ShowView(PanelView view)
     {
         if (_root is null || _live is null)
@@ -373,7 +373,7 @@ internal sealed class FlyoutWindow : Window
         }
     }
 
-    /// <summary>En uzun panel yenileme süresi (Stopwatch tikleri; öz test tanısı). Yalnızca UI iş parçacığı.</summary>
+    /// <summary>Longest panel refresh time (Stopwatch ticks; self-test diagnostics). UI thread only.</summary>
     public static long MaxRefreshTicks { get; set; }
 
     private void UpdateAll()
@@ -414,7 +414,7 @@ internal sealed class FlyoutWindow : Window
 
     private void UpdateSelfUsage()
     {
-        // Vigilo'nun kendi yükü: süreç CPU zamanı farkı / geçen süre / çekirdek sayısı.
+        // Vigilo's own load: process CPU time delta / elapsed time / core count.
         var cpu = Environment.CpuUsage.TotalTime;
         long stamp = Stopwatch.GetTimestamp();
         double elapsedMs = Stopwatch.GetElapsedTime(_lastCpuStamp, stamp).TotalMilliseconds;
@@ -496,8 +496,8 @@ internal sealed class FlyoutWindow : Window
     }
 
     /// <summary>
-    /// Birincil monitörün çalışma alanının sağ altına, tepsinin üstüne yerleşir. MVP varsayımı: görev çubuğu
-    /// birincil monitörde ve altta. Üst/yan görev çubuğu ve çoklu monitör sonraki fazda.
+    /// Placed at the bottom right of the primary monitor's work area, above the tray. MVP assumption: the taskbar is on
+    /// the primary monitor, at the bottom. Top/side taskbars and multiple monitors come later.
     /// </summary>
     private void PlaceAboveTray(double height)
     {
@@ -506,7 +506,7 @@ internal sealed class FlyoutWindow : Window
         Top = area.Bottom - height - ScreenMargin;
     }
 
-    /// <summary>Windows 11'de yuvarlatılmış köşe; Windows 10'da sessizce yok sayılır.</summary>
+    /// <summary>Rounded corners on Windows 11; silently ignored on Windows 10.</summary>
     private void RoundCorners()
     {
         nint hwnd = new WindowInteropHelper(this).Handle;
@@ -514,7 +514,7 @@ internal sealed class FlyoutWindow : Window
         _ = NativeMethods.DwmSetWindowAttribute(hwnd, NativeMethods.DwmwaWindowCornerPreference, ref preference, sizeof(int));
     }
 
-    /// <summary>Bir kartın görsel öğeleri. Metinler yalnızca değiştiğinde atanır.</summary>
+    /// <summary>The visual elements of one card. Text is assigned only when it changes.</summary>
     private sealed class CardView
     {
         private readonly Theme _theme;

@@ -1,8 +1,8 @@
-"""Vigilo logosunu üretir: src/Vigilo.App/Assets/vigilo.ico (16-256 px) ve docs/logo.png (256 px).
+"""Generates the Vigilo logo: src/Vigilo.App/Assets/vigilo.ico (16-256 px) and docs/logo.png (256 px).
 
-Kullanım (repo kökünde): python tools/logo/make_icon.py [A|B|C]
-B: göz + nabız (varsayılan, seçilen logo), A: göz, C: kalkan + V. Gerekli: Pillow.
-Çizim 1024 px'te yapılır, her boyut ayrı ölçeklenir (32 px ve altında çizgiler kalınlaşır, nabız sadeleşir).
+Usage (from the repo root): python tools/logo/make_icon.py [A|B|C]
+B: eye + pulse (default, the chosen logo), A: eye, C: shield + V. Requires Pillow.
+Drawn at 1024 px, each size scaled separately (at 32 px and below lines get thicker and the pulse simplifies).
 """
 import math
 import os
@@ -30,7 +30,7 @@ def rounded_line(d, pts, color, width):
 
 
 def background(d):
-    # Hafif dikey geçiş: düz koyu kareden daha derinlikli, küçük boyutta fark edilmez.
+    # Slight vertical gradient: more depth than a flat dark square, invisible at small sizes.
     top, bottom = (34, 39, 50), (17, 19, 25)
     mask = Image.new("L", (S, S), 0)
     ImageDraw.Draw(mask).rounded_rectangle([40, 40, S - 40, S - 40], radius=220, fill=255)
@@ -49,11 +49,11 @@ def draw(variant, bold, small=False):
         im.paste(grad, (0, 0), mask)
         d = ImageDraw.Draw(im)
         bg = (24, 27, 34, 255)
-        # Göz: badem biçimi, uçları biraz sivri (sin^0.85).
+        # Eye: almond shape with slightly pointed ends (sin^0.85).
         w, h, t = 800, 540, (78 if small else 58) * bold
         d.polygon(eye_pts(512, 512, w, h), fill=BLUE)
         d.polygon(eye_pts(512, 512, w - 2.4 * t, h - 2 * t), fill=bg)
-        # Nabız: düz - küçük tümsek - yüksek tepe - derin çukur - düz. Küçük boyutta sadeleşir.
+        # Pulse: flat - small bump - high peak - deep dip - flat. Simplifies at small sizes.
         if small:
             pulse = [(150, 512), (400, 512), (470, 380), (560, 650), (625, 512), (874, 512)]
         else:

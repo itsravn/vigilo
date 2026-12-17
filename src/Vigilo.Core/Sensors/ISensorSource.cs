@@ -1,24 +1,24 @@
 namespace Vigilo.Core.Sensors;
 
 /// <summary>
-/// Sensör kaynağı soyutlaması (LHM, PDH, ileride NVML ve HWiNFO).
+/// Sensor source abstraction (LHM, NVML, PDH, network).
 /// </summary>
 /// <remarks>
-/// Sözleşme:
+/// Contract:
 /// <list type="bullet">
-/// <item><see cref="Open"/> asla istisna fırlatmaz; sorun varsa <see cref="Status"/> Limited veya Unavailable olur.</item>
-/// <item><see cref="Sensors"/> Open'dan sonra sabittir; <see cref="Poll"/> aynı sırada yazar.</item>
-/// <item><see cref="Poll"/> sıcak yoldur: bellek ayırma, LINQ, async, WMI ve istisnayla akış kontrolü yasaktır.</item>
+/// <item><see cref="Open"/> never throws; if something is wrong, <see cref="Status"/> becomes Limited or Unavailable.</item>
+/// <item><see cref="Sensors"/> is fixed after Open; <see cref="Poll"/> writes in the same order.</item>
+/// <item><see cref="Poll"/> is the hot path: allocation, LINQ, async, WMI and exceptions for control flow are forbidden.</item>
 /// </list>
 /// </remarks>
 public interface ISensorSource : IDisposable
 {
-    /// <summary>Kısa kaynak adı, örneğin "LHM" veya "PDH".</summary>
+    /// <summary>Short source name, for example "LHM" or "PDH".</summary>
     string Name { get; }
 
     SourceStatus Status { get; }
 
-    /// <summary>Status Full değilse kullanıcıya gösterilecek Türkçe açıklama.</summary>
+    /// <summary>Turkish explanation shown to the user when Status is not Full.</summary>
     string? StatusDetail { get; }
 
     IReadOnlyList<SensorInfo> Sensors { get; }
@@ -26,8 +26,8 @@ public interface ISensorSource : IDisposable
     void Open();
 
     /// <summary>
-    /// Güncel değerleri <paramref name="destination"/>'a yazar ve yazılan okuma sayısını döndürür.
-    /// Hedef en az <c>Sensors.Count</c> uzunluğunda olmalıdır.
+    /// Writes the current values into <paramref name="destination"/> and returns the number of readings written.
+    /// The destination must be at least <c>Sensors.Count</c> long.
     /// </summary>
     int Poll(Span<SensorReading> destination);
 

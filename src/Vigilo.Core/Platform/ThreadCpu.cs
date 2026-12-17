@@ -4,9 +4,9 @@ using System.Runtime.InteropServices;
 namespace Vigilo.Core.Platform;
 
 /// <summary>
-/// Geçerli iş parçacığının harcadığı işlemci döngüsü (QueryThreadCycleTime). Duvar saatinden farklı olarak
-/// beklemeyi ve başka iş parçacıklarının araya girmesini saymaz; CPU bütçesinin hangi parçaya gittiğini gösterir.
-/// Bellek ayırmaz; örnekleme döngüsünde kullanılabilir. Windows dışında 0 döner.
+/// Processor cycles spent by the current thread (QueryThreadCycleTime). Unlike wall-clock time it does not count
+/// waiting or other threads cutting in; it shows which part the CPU budget goes to.
+/// Does not allocate; safe to use in the sampling loop. Returns 0 outside Windows.
 /// </summary>
 public static partial class ThreadCpu
 {
@@ -14,16 +14,16 @@ public static partial class ThreadCpu
         OperatingSystem.IsWindows() && QueryThreadCycleTime(GetCurrentThread(), out ulong cycles) ? (long)cycles : 0;
 
     /// <summary>
-    /// Tüm süreç iş parçacıklarının döngüsü (QueryProcessCycleTime). Süreç CPU zamanı (GetProcessTimes) Windows'ta
-    /// saat kesmesi adımlarıyla (15,6 ms) sayılır; 2 sn'lik pencerede bu, %0,78'lik basamaklar demektir. Döngü sayacı
-    /// bu basamaklanmadan etkilenmez. Desteklenmiyorsa 0.
+    /// Cycles of all process threads (QueryProcessCycleTime). Process CPU time (GetProcessTimes) on Windows is counted in
+    /// clock-interrupt steps (15.6 ms); in a 2 s window that means 0.78 % steps. The cycle counter is not affected by this
+    /// quantization. 0 if unsupported.
     /// </summary>
     public static long ProcessCycles() =>
         OperatingSystem.IsWindows() && QueryProcessCycleTime(GetCurrentProcess(), out ulong cycles) ? (long)cycles : 0;
 
     /// <summary>
-    /// Milisaniye başına döngü (yaklaşık). Kısa bir meşgul bekleme ile ölçülür; araya girilen denemeler oranı
-    /// düşürdüğü için en yüksek oran alınır. Desteklenmiyorsa 0. Yalnızca öz test başında çağrılır (~50 ms CPU).
+    /// Cycles per millisecond (approximate). Measured with a short busy wait; interrupted attempts lower the ratio, so the
+    /// highest ratio is taken. 0 if unsupported. Only called at the start of the self-test (~50 ms CPU).
     /// </summary>
     public static double CalibrateCyclesPerMs(int rounds = 5, double spinMs = 10)
     {
@@ -47,18 +47,18 @@ public static partial class ThreadCpu
     }
 
     /// <summary>
-    /// Bir ölçüm penceresinin CPU süresi: iki döngü okuması ve oran varsa döngüden, yoksa süreç CPU zamanından
-    /// (<paramref name="fallbackMs"/>; 15,6 ms adımlı).
+    /// CPU time of a measurement window: from cycles if two cycle readings and the ratio are available, otherwise from
+    /// process CPU time (<paramref name="fallbackMs"/>; 15.6 ms steps).
     /// </summary>
     public static double WindowMs(long cycles, long lastCycles, double cyclesPerMs, double fallbackMs) =>
         cyclesPerMs > 0 && cycles > 0 && lastCycles > 0 && cycles >= lastCycles
             ? (cycles - lastCycles) / cyclesPerMs
             : fallbackMs;
 
-    /// <summary>Döngüyü milisaniyeye çevirir; oran bilinmiyorsa NaN.</summary>
+    /// <summary>Converts cycles to milliseconds; NaN if the ratio is unknown.</summary>
     public static double ToMs(long cycles, double cyclesPerMs) => cyclesPerMs > 0 ? cycles / cyclesPerMs : double.NaN;
 
-    /// <summary>Bir en büyük değeri, okuyan başka iş parçacığıyla yarışmadan günceller (yalnızca tanı).</summary>
+    /// <summary>Updates a maximum without racing another reading thread (diagnostics only).</summary>
     public static void RecordMax(ref long max, long value)
     {
         if (value > Volatile.Read(ref max))

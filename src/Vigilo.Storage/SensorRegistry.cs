@@ -2,10 +2,10 @@ using Vigilo.Core.Sensors;
 
 namespace Vigilo.Storage;
 
-/// <summary>Sensör kararlı kimliklerini (SensorInfo.Id) veritabanındaki tamsayı kimliklere eşler.</summary>
+/// <summary>Maps stable sensor ids (SensorInfo.Id) to integer ids in the database.</summary>
 public static class SensorRegistry
 {
-    /// <summary>Sensörleri ekler veya günceller; her sensörün veritabanı kimliğini aynı sırayla döndürür.</summary>
+    /// <summary>Inserts or updates sensors; returns each sensor's database id in the same order.</summary>
     public static long[] Register(VigiloDatabase db, IReadOnlyList<SensorInfo> sensors)
     {
         ArgumentNullException.ThrowIfNull(db);
@@ -47,7 +47,7 @@ public static class SensorRegistry
     }
 }
 
-/// <summary>Bir sensör kimliği dizisini (ham satırların sütun düzeni) kalıcı bir düzen kimliğine eşler.</summary>
+/// <summary>Maps an array of sensor ids (the column layout of raw rows) to a persistent layout id.</summary>
 public static class LayoutRegistry
 {
     public static long Register(VigiloDatabase db, ReadOnlySpan<long> sensorIds)

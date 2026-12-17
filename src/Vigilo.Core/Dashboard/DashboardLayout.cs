@@ -3,8 +3,8 @@ using Vigilo.Core.Sensors;
 namespace Vigilo.Core.Dashboard;
 
 /// <summary>
-/// Panel kartlarının ve tepsi simgesinin hangi sensörden okunacağı. Sensör adları anakarta ve sürücüye göre
-/// değiştiği için her değer için öncelik sırasıyla aday adlar denenir. Bulunamayan değer -1'dir.
+/// Which sensor feeds each panel card and the tray icon. Sensor names vary by motherboard and driver, so for each
+/// value candidate names are tried in priority order. A value that is not found is -1.
 /// </summary>
 public sealed record DashboardLayout
 {
@@ -125,8 +125,8 @@ public sealed record DashboardLayout
         hardwareName is null || string.Equals(sensor.HardwareName, hardwareName, StringComparison.Ordinal);
 
     /// <summary>
-    /// Birden çok GPU varsa oyun için anlamlı olanı seçer: NVIDIA, sonra AMD, sonra diğerleri, en son Intel.
-    /// (Ryzen APU + harici NVIDIA'da tümleşik AMD yerine NVIDIA seçilir.)
+    /// With several GPUs, picks the one that matters for gaming: NVIDIA, then AMD, then others, Intel last.
+    /// (With a Ryzen APU + discrete NVIDIA, NVIDIA is picked instead of the integrated AMD.)
     /// </summary>
     private static string PickGpu(IReadOnlyList<SensorInfo> sensors)
     {
@@ -153,7 +153,7 @@ public sealed record DashboardLayout
         return best;
     }
 
-    /// <summary>İlk LHM donanımının adı (PDH'nin "(PDH)" sanal donanımları atlanır).</summary>
+    /// <summary>Name of the first LHM hardware item (PDH's "(PDH)" virtual hardware is skipped).</summary>
     private static string FirstHardware(IReadOnlyList<SensorInfo> sensors, HardwareKind kind)
     {
         foreach (var s in sensors)

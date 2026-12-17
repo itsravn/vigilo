@@ -3,8 +3,8 @@ using System.Globalization;
 namespace Vigilo.Core.Dashboard;
 
 /// <summary>
-/// Türkçe sayı biçimi (ondalık virgül, binlik nokta). Uygulama InvariantGlobalization ile çalıştığı için
-/// tr-TR kültür verisi yoktur; biçim burada elle uygulanır.
+/// Turkish number format (decimal comma, dot as thousands separator). The app runs with InvariantGlobalization,
+/// so there is no tr-TR culture data; the format is applied here by hand.
 /// </summary>
 public static class TrFormat
 {
@@ -17,7 +17,7 @@ public static class TrFormat
             return Missing;
         }
 
-        // -0,3 sıfıra yuvarlanınca .NET "-0" yazar; ekranda "0" görünmeli.
+        // When -0.3 rounds to zero .NET writes "-0"; the screen should show "0".
         value = Math.Round(value, decimals, MidpointRounding.AwayFromZero);
         if (value == 0)
         {
@@ -40,16 +40,16 @@ public static class TrFormat
         return new string(chars);
     }
 
-    /// <summary>Değerin büyüklüğüne göre 0–1 ondalık: 10'dan küçükse 6,1; değilse 14 / 164.</summary>
+    /// <summary>0–1 decimals depending on magnitude: 6,1 below 10; otherwise 14 / 164.</summary>
     public static string Compact(double value) =>
         double.IsNaN(value) ? Missing : Number(value, Math.Abs(Math.Round(value, 1, MidpointRounding.AwayFromZero)) < 10 ? 1 : 0);
 
-    /// <summary>Yüzde: "%18".</summary>
+    /// <summary>Percentage: "%18".</summary>
     public static string Percent(double value, int decimals = 0) => double.IsNaN(value) ? Missing : "%" + Number(value, decimals);
 
     private static readonly string[] Months = ["Oca", "Şub", "Mar", "Nis", "May", "Haz", "Tem", "Ağu", "Eyl", "Eki", "Kas", "Ara"];
 
-    /// <summary>Yerel saatle kısa tarih: "17 Ara 21:04".</summary>
+    /// <summary>Short date in local time: "17 Ara 21:04".</summary>
     public static string DateTime(long unixSeconds, TimeZoneInfo zone)
     {
         ArgumentNullException.ThrowIfNull(zone);

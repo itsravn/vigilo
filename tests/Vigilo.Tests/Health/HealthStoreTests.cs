@@ -27,7 +27,7 @@ public sealed class HealthStoreTests
         Assert.Equal(VigiloDatabase.LatestVersion, db.UserVersion);
         Assert.Equal(42, db.GetMeta("rollup_upto", -1));
         Assert.Equal(1, StorageFixture.Scalar(db.Connection, "SELECT COUNT(*) FROM events WHERE message = 'eski olay' AND notified = 0 AND rule_key IS NULL;"));
-        Assert.Empty(new HealthStore(db).Unnotified()); // kural anahtarı olmayan eski olay bildirilmez
+        Assert.Empty(new HealthStore(db).Unnotified()); // an old event without a rule key is not notified
     }
 
     [Fact]

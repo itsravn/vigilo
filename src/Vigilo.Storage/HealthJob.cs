@@ -4,9 +4,9 @@ using Vigilo.Core.Health;
 namespace Vigilo.Storage;
 
 /// <summary>
-/// Bir sağlık değerlendirmesi: kuralları çalıştırır, olay ve durumları kaydeder, bekleyen (ertelenmiş dahil) olaylardan
-/// şimdi gösterilecekleri döndürür. Kayıt iş parçacığında çalışır (StorageWorker.Post). Kural durumları ilk çalışmada
-/// veritabanından okunur ve bellekte tutulur.
+/// One health evaluation: runs the rules, records events and states, and returns the pending (including postponed)
+/// events that should be shown now. Runs on the storage thread (StorageWorker.Post). Rule states are read from the
+/// database on the first run and kept in memory.
 /// </summary>
 public sealed class HealthJob(IReadOnlyList<IHealthRule> rules)
 {
@@ -14,13 +14,13 @@ public sealed class HealthJob(IReadOnlyList<IHealthRule> rules)
     private long _lastDailyDay = -1;
 
     /// <summary>
-    /// Ertelenmiş bir uyarı en fazla bu kadar sonra gösterilir; daha eskisi yalnızca kayıtta kalır. Boşta yük anlık bir
-    /// durumu anlatır ("şu an boşta ama ..."), saatler sonra gösterilirse yanıltır; bu yüzden sınırı kısa.
+    /// A postponed warning is shown at most this late; older ones only stay in the log. Idle load describes a momentary
+    /// state ("idle right now but ..."), which would be misleading hours later, so the limit is short.
     /// </summary>
     public static TimeSpan DeferLimit(HealthKind kind) => kind == HealthKind.IdleLoad ? TimeSpan.FromHours(1) : TimeSpan.FromHours(12);
 
-    /// <param name="localNow">Sessiz saat kontrolü için yerel saat.</param>
-    /// <returns>Şimdi gösterilmesi gereken olaylar; bunlar gösterilmiş olarak işaretlenir.</returns>
+    /// <param name="localNow">Local time for the quiet-hours check.</param>
+    /// <returns>Events to show now; they are marked as shown.</returns>
     public IReadOnlyList<HealthEvent> Run(VigiloDatabase db, HealthInput input, NotificationSettings settings, TimeOnly localNow)
     {
         ArgumentNullException.ThrowIfNull(db);
@@ -29,9 +29,9 @@ public sealed class HealthJob(IReadOnlyList<IHealthRule> rules)
         var store = new HealthStore(db);
         _states ??= store.LoadStates();
 
-        // Günlük kurallar (sıcaklık kayması) günde bir kez, dakikalık geçmişle çalışır. Tam ekrandayken (oyun) bu
-        // okuma ertelenir; gün, ancak başarılı bir değerlendirmeden sonra tamamlanmış sayılır. Saat geri alınırsa
-        // (day < _lastDailyDay) de yeniden çalışır; bu zararsız.
+        // Daily rules (temperature drift) run once a day with the minute history. While fullscreen (a game) this read is
+        // postponed; a day only counts as done after a successful evaluation. If the clock is set back
+        // (day < _lastDailyDay) it runs again; that is harmless.
         long day = input.NowUnix / 86_400;
         bool daily = day != _lastDailyDay && !input.FullScreen
             && input.Sensors.GpuKey is not null && input.Sensors.GpuTempKey is not null;
@@ -55,7 +55,7 @@ public sealed class HealthJob(IReadOnlyList<IHealthRule> rules)
             }
             catch (SqliteException) when (daily)
             {
-                // Geçmiş okunamadı: yalnızca bu kuralın bulguları atılır, diğer kurallar etkilenmez; sonraki turda yeniden denenir.
+                // History could not be read: only this rule's findings are dropped, other rules are unaffected; retried next round.
                 findings.RemoveRange(before, findings.Count - before);
                 dailyFailed = true;
             }
@@ -79,7 +79,7 @@ public sealed class HealthJob(IReadOnlyList<IHealthRule> rules)
         {
             if (input.NowUnix - e.Ts > (long)DeferLimit(e.Kind).TotalSeconds)
             {
-                done.Add(id); // Bayatladı: kayıtta kalır, gösterilmez.
+                done.Add(id); // Stale: stays in the log, not shown.
                 continue;
             }
 
@@ -95,7 +95,7 @@ public sealed class HealthJob(IReadOnlyList<IHealthRule> rules)
             }
         }
 
-        // Tek işlemde işaretlenir; yarıda kalırsa hiçbiri işaretlenmez ve bir sonraki turda yeniden denenir.
+        // Marked in one transaction; if it fails halfway none are marked and it is retried next round.
         store.MarkNotified(done);
         return show;
     }

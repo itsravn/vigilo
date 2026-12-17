@@ -11,7 +11,7 @@ using Vigilo.Storage;
 
 namespace Vigilo.App.SelfTest;
 
-/// <summary>Öz testin uygulamadan istedikleri (TrayApp uygular).</summary>
+/// <summary>What the self-test needs from the app (implemented by TrayApp).</summary>
 internal interface ISelfTestHost
 {
     Dispatcher Dispatcher { get; }
@@ -34,51 +34,51 @@ internal interface ISelfTestHost
 
     bool Paused { get; }
 
-    /// <summary>Bu süreçte panel daha önce açıldı mı (soğuk açılış ölçümü için).</summary>
+    /// <summary>Whether the panel has already been opened in this process (for the cold-open measurement).</summary>
     bool PanelEverOpened { get; }
 
-    /// <summary>Panel başlangıçta ekran dışında bir kez çizildi mi (ilk açılış ısınmış olur).</summary>
+    /// <summary>Whether the panel was drawn once off-screen at startup (so the first open is warm).</summary>
     bool PanelPrewarmed { get; }
 
-    /// <summary>Başlangıçtan beri diske yazma (flush) sayısı.</summary>
+    /// <summary>Number of disk writes (flushes) since startup.</summary>
     long FlushRuns { get; }
 
-    /// <summary>Son sıfırlamadan beri bakım sayısı.</summary>
+    /// <summary>Number of maintenance runs since the last reset.</summary>
     long MaintenanceRuns { get; }
 
-    /// <summary>Paneli test kipinde açar (odak kaybında kapanmaz). closed: panel herhangi bir nedenle kapanınca.</summary>
+    /// <summary>Opens the panel in test mode (does not close on focus loss). closed: when the panel closes for any reason.</summary>
     void OpenPanelForTest(Action<PanelOpenPhases> rendered, Action closed);
 
     void ClosePanel();
 
     void Notify(string title, string message, bool warning);
 
-    /// <summary>Test sürerken tepsi ipucunda gösterilir; null = test bitti.</summary>
+    /// <summary>Shown in the tray tooltip while the test runs; null = test finished.</summary>
     void SetTestStatus(string? status);
 
-    /// <summary>Bileşen sürelerinin en uzun değerlerini sıfırlar (ölçüm dönemi başında).</summary>
+    /// <summary>Resets the maximum component durations (at the start of a measurement phase).</summary>
     void ResetTimings();
 
     ComponentTimings ReadTimings();
 
-    /// <summary>Test bitti (başarılı veya değil). --selftest ile açıldıysa uygulama kapanır.</summary>
+    /// <summary>The test finished (successfully or not). If started with --selftest, the app exits.</summary>
     void SelfTestCompleted();
 }
 
 /// <summary>
-/// "Kendini test et": planın kabul kriterlerini kullanıcının elle ölçmesine gerek kalmadan ölçer.
-/// 1) Panel kapalı N dk: CPU, RAM, disk, GDI (bu sırada oyun oynanabilir).
-/// 2) Panel 5 kez açılıp kapanır: açılış süresi.
-/// 3) Panel açık 2 dk: CPU, RAM.
-/// 4) Sensörler, kayıt hataları ve veritabanındaki en uzun kesintisiz kayıt.
-/// Rapor panoya kopyalanır ve %LOCALAPPDATA%\Vigilo altına kaydedilir.
-/// Panel ölçümleri tam ekran oyun açıkken yapılmaz (panel odağı çalardı); oyun kapanana kadar bekler.
+/// "Kendini test et" (self-test): measures the plan's acceptance criteria without the user measuring anything by hand.
+/// 1) Panel closed for N min: CPU, RAM, disk, GDI (you can play a game meanwhile).
+/// 2) Panel opened and closed 5 times: open time.
+/// 3) Panel open for 2 min: CPU, RAM.
+/// 4) Sensors, recording errors and the longest uninterrupted recording in the database.
+/// The report is copied to the clipboard and saved under %LOCALAPPDATA%\Vigilo.
+/// Panel measurements are not taken while a fullscreen game is open (the panel would steal focus); it waits for the game to close.
 /// </summary>
 internal sealed class SelfTestRunner(ISelfTestHost host) : IDisposable
 {
     public const int DefaultClosedMinutes = 10;
 
-    /// <summary>Kısa CPU testi (--cputest): yalnız panel kapalı, bu kadar dakika.</summary>
+    /// <summary>Short CPU test (--cputest): panel closed only, for this many minutes.</summary>
     public const int DefaultCpuOnlyMinutes = 3;
     private const int PanelOpenings = 5;
     private static readonly TimeSpan OpenPhase = TimeSpan.FromMinutes(2);
@@ -86,7 +86,7 @@ internal sealed class SelfTestRunner(ISelfTestHost host) : IDisposable
     private static readonly TimeSpan RenderTimeout = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan FullScreenRecheck = TimeSpan.FromSeconds(30);
 
-    // Tam ekran uygulama bu süre içinde kapanmazsa panel ölçümleri atlanır; test asla süresiz beklemez.
+    // If the fullscreen app does not close within this time the panel measurements are skipped; the test never waits forever.
     private const int FullScreenMaxChecks = 10; // 10 × 30 sn = 5 dk
 
     private readonly PhaseRecorder _recorder = new(() => host.Paused, () => host.FlushRuns, () => host.MaintenanceRuns);
@@ -105,7 +105,7 @@ internal sealed class SelfTestRunner(ISelfTestHost host) : IDisposable
 
     public bool Running { get; private set; }
 
-    /// <param name="cpuOnly">Kısa CPU testi: panel kapalı ölçümden sonra panel adımları yapılmadan rapor hazırlanır.</param>
+    /// <param name="cpuOnly">Short CPU test: the report is prepared right after the panel-closed measurement, without panel steps.</param>
     public void Start(int closedMinutes, bool cpuOnly = false)
     {
         if (Running)
@@ -172,8 +172,8 @@ internal sealed class SelfTestRunner(ISelfTestHost host) : IDisposable
     private static void Status(string message) => SelfTestWatchdog.Step(message);
 
     /// <summary>
-    /// Tam ekran uygulama açıksa kapanmasını bekler (panel oyundan odağı çalmasın). En fazla 5 dk; sonra
-    /// panel ölçümleri atlanır ve rapor "ölçülemedi" der.
+    /// If a fullscreen app is open, waits for it to close (so the panel does not steal focus from a game). At most 5 min;
+    /// after that the panel measurements are skipped and the report says "could not be measured".
     /// </summary>
     private void WhenNoFullScreen(Action action, int checksLeft)
     {
@@ -250,8 +250,8 @@ internal sealed class SelfTestRunner(ISelfTestHost host) : IDisposable
         Status("Panel 2 dk açık kalacak (panel açıkken yük ölçülüyor).");
         bool finished = false, closedEarly = false, recording = false;
 
-        // Açılışın maliyeti ayrı ölçülüyor ("Panel açılışı"); bu dönem açık paneldeki sürekli yükü ölçer.
-        // Bu yüzden kayıt, panel çizildikten ve 3 sn oturduktan sonra başlar.
+        // The cost of opening is measured separately ("Panel açılışı"); this phase measures the steady load of an open panel.
+        // So recording starts after the panel has been drawn and has settled for 3 s.
         host.OpenPanelForTest(
             _ => After(TimeSpan.FromSeconds(3), () =>
             {
@@ -277,7 +277,7 @@ internal sealed class SelfTestRunner(ISelfTestHost host) : IDisposable
             }),
             closed: () =>
             {
-                // Esc / Alt+F4 ile erken kapanırsa "panel açık" ölçümü geçersiz.
+                // If closed early with Esc / Alt+F4, the "panel open" measurement is invalid.
                 if (finished || closedEarly)
                 {
                     return;
@@ -286,7 +286,7 @@ internal sealed class SelfTestRunner(ISelfTestHost host) : IDisposable
                 closedEarly = true;
                 if (recording)
                 {
-                    _recorder.MarkInterrupted(); // dönem sonunda geçersiz olarak raporlanır
+                    _recorder.MarkInterrupted(); // reported as invalid at the end of the phase
                 }
                 else
                 {
@@ -300,7 +300,7 @@ internal sealed class SelfTestRunner(ISelfTestHost host) : IDisposable
 
     private void Finish(PhaseMeasurement? open)
     {
-        // Sensör okumaları UI'da alınır; veritabanı taraması arka planda.
+        // Sensor readings are taken on the UI thread; the database scan runs in the background.
         var probes = SelfTestProbes.From(host.Layout, host.Ring);
         var closed = _closed!;
         var openMs = _openMs.ToArray();
@@ -330,7 +330,7 @@ internal sealed class SelfTestRunner(ISelfTestHost host) : IDisposable
                 {
                     disks = NvmeHealthReader.Read(diskNotes);
                 }
-#pragma warning disable CA1031 // Disk okunamazsa raporda uyarı olarak görünür.
+#pragma warning disable CA1031 // If the disk cannot be read it shows up as a warning in the report.
                 catch (Exception ex)
 #pragma warning restore CA1031
                 {
@@ -373,7 +373,7 @@ internal sealed class SelfTestRunner(ISelfTestHost host) : IDisposable
                 string? path = Save(text);
                 host.Dispatcher.BeginInvoke(() => Deliver(text, path, SelfTestReport.Summary(checks), checks.Any(c => c.Result == CheckResult.Failed)));
             }
-#pragma warning disable CA1031 // Rapor üretilemese de uygulama çökmemeli ve test "sürüyor" durumunda kalmamalı.
+#pragma warning disable CA1031 // Even if the report cannot be built, the app must not crash and the test must not stay "running".
             catch (Exception ex)
 #pragma warning restore CA1031
             {
@@ -429,7 +429,7 @@ internal sealed class SelfTestRunner(ISelfTestHost host) : IDisposable
             }
             catch (IOException)
             {
-                // -wal/-shm ölçüm sırasında silinmiş olabilir.
+                // -wal/-shm may have been deleted during the measurement.
             }
         }
 
@@ -451,7 +451,7 @@ internal sealed class SelfTestRunner(ISelfTestHost host) : IDisposable
             string dir = Path.GetDirectoryName(Core.Platform.AppSettings.DefaultPath)!;
             Directory.CreateDirectory(dir);
             string path = Path.Combine(dir, "oz-test-" + DateTime.Now.ToString("yyyyMMdd-HHmm", System.Globalization.CultureInfo.InvariantCulture) + ".md");
-            File.WriteAllText(path, text, new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: true)); // BOM: Windows PowerShell 5.1 Get-Content doğru okusun
+            File.WriteAllText(path, text, new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: true)); // BOM: so Windows PowerShell 5.1 Get-Content reads it correctly
             return path;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

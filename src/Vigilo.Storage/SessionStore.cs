@@ -4,8 +4,8 @@ using Vigilo.Core.Sessions;
 namespace Vigilo.Storage;
 
 /// <summary>
-/// Oyun oturumları. Yazma işlemleri yazıcı bağlantısında (StorageWorker iş parçacığı); <see cref="Recent"/> panelin
-/// salt okunur bağlantısıyla. Oturum başında end_ts NULL bir satır açılır, bitişte özetle kapatılır.
+/// Game sessions. Writes go through the writer connection (StorageWorker thread); <see cref="Recent"/> uses the panel's
+/// read-only connection. A row with end_ts NULL is opened at session start and closed with the summary at the end.
 /// </summary>
 public static class SessionStore
 {
@@ -42,12 +42,12 @@ public static class SessionStore
         cmd.ExecuteNonQuery();
     }
 
-    /// <summary>Uygulama oturum sürerken kapandıysa (çökme, kapatma) açık kalan satırları özetsiz kapatır.</summary>
+    /// <summary>Closes rows left open without a summary if the app closed during a session (crash, shutdown).</summary>
     public static int CloseOrphans(VigiloDatabase db, long nowUnix)
     {
         ArgumentNullException.ThrowIfNull(db);
         using var cmd = db.Connection.CreateCommand();
-        // Bitiş: oturum başından sonraki son ham örnek (uygulamanın en son çalıştığı an), $now ile sınırlı.
+        // End: the last raw sample after the session start (the last moment the app was running), capped at $now.
         cmd.CommandText = """
             UPDATE sessions SET incomplete = 1, end_ts = MAX(start_ts, MIN($now,
                 COALESCE((SELECT MAX(r.ts) FROM samples_raw r WHERE r.ts >= sessions.start_ts), sessions.start_ts)))
@@ -57,7 +57,7 @@ public static class SessionStore
         return cmd.ExecuteNonQuery();
     }
 
-    /// <summary>Bitmiş son oturumlar, yeniden eskiye.</summary>
+    /// <summary>Recent finished sessions, newest first.</summary>
     public static IReadOnlyList<SessionSummary> Recent(SqliteConnection connection, int limit)
     {
         ArgumentNullException.ThrowIfNull(connection);

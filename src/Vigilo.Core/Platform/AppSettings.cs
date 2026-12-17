@@ -5,15 +5,15 @@ using Vigilo.Core.Health;
 
 namespace Vigilo.Core.Platform;
 
-/// <summary>Kullanıcı ayarları: %LOCALAPPDATA%\Vigilo\settings.json. Bozuk veya eksik dosya varsayılanlara döner.</summary>
+/// <summary>User settings: %LOCALAPPDATA%\Vigilo\settings.json. A corrupt or missing file falls back to defaults.</summary>
 public sealed record AppSettings
 {
     public IconMetric IconMetric { get; init; } = IconMetric.GpuTemp;
 
-    /// <summary>Sınırlı mod bildirimi bir kez gösterildi mi (her açılışta tekrar etmesin).</summary>
+    /// <summary>Whether the limited-mode notice has been shown once (so it does not repeat on every start).</summary>
     public bool LimitedModeNoticeShown { get; init; }
 
-    /// <summary>Sağlık uyarılarının bildirim ayarları.</summary>
+    /// <summary>Notification settings for health warnings.</summary>
     public NotificationSettings Notifications { get; init; } = new();
 
     public static string DefaultPath =>

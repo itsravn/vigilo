@@ -5,16 +5,16 @@ using System.Xml.Linq;
 namespace Vigilo.Core.Platform;
 
 /// <summary>
-/// "Windows ile başlat": Görev Zamanlayıcı görevi. Oturum açılışında, en yüksek yetkiyle (PawnIO için)
-/// çalışır; böylece her açılışta UAC penceresi çıkmaz.
+/// "Start with Windows": a Task Scheduler task. Runs at logon with highest privileges (for PawnIO),
+/// so there is no UAC prompt on every start.
 /// </summary>
 public static class AutostartTask
 {
     public const string TaskName = "Vigilo";
 
-    /// <summary>schtasks /Create /XML için görev tanımı (UTF-16).</summary>
-    /// <param name="exePath">Uygulamanın tam yolu.</param>
-    /// <param name="userId">Görevin tetikleneceği kullanıcı (DOMAIN\kullanıcı). Yerel görev tanımında kalır, dışarı gönderilmez.</param>
+    /// <summary>Task definition for schtasks /Create /XML (UTF-16).</summary>
+    /// <param name="exePath">Full path of the app.</param>
+    /// <param name="userId">The user the task triggers for (DOMAIN\user). Stays in the local task definition, never sent anywhere.</param>
     public static string BuildXml(string exePath, string userId)
     {
         ArgumentException.ThrowIfNullOrEmpty(exePath);
@@ -65,7 +65,7 @@ public static class AutostartTask
             """;
     }
 
-    /// <summary>Windows yolunun klasörü. Path.GetDirectoryName yerine elle: XML üretimi işletim sisteminden bağımsız (test).</summary>
+    /// <summary>Folder of a Windows path. Done by hand instead of Path.GetDirectoryName: XML generation is OS-independent (tests).</summary>
     private static string DirectoryOf(string path)
     {
         int slash = path.LastIndexOfAny(['\\', '/']);
@@ -73,9 +73,9 @@ public static class AutostartTask
     }
 
     /// <summary>
-    /// Görev yönetici yetkisiyle çalışacağı için exe yalnızca yöneticilerin yazabildiği bir klasörde olmalı
-    /// (Program Files). Aksi halde exe'yi veya yanına DLL bırakan herhangi bir süreç, her oturum açılışında
-    /// UAC sorulmadan yönetici olur. Yol ".." içeremez; kök karşılaştırması büyük/küçük harf duyarsızdır.
+    /// Because the task runs with administrator rights, the exe must live in a folder only administrators can write
+    /// (Program Files). Otherwise any process that replaces the exe or drops a DLL next to it becomes administrator at every
+    /// logon without a UAC prompt. The path must not contain ".."; the root comparison is case-insensitive.
     /// </summary>
     public static bool IsTrustedLocation(string exePath, IReadOnlyList<string> protectedRoots)
     {
@@ -102,7 +102,7 @@ public static class AutostartTask
         return false;
     }
 
-    /// <summary>Kayıtlı görev (schtasks /Query /XML çıktısı) bu exe'yi mi çalıştırıyor? Uygulama taşındıysa false.</summary>
+    /// <summary>Does the registered task (schtasks /Query /XML output) run this exe? False if the app was moved.</summary>
     public static bool CommandMatches(string taskXml, string exePath)
     {
         try

@@ -16,7 +16,7 @@ public sealed class ProcessRankingTests
         var top = ProcessRanking.Top(before, after, TimeSpan.FromSeconds(1), processorCount: 8, count: 2);
 
         Assert.Equal(["a", "c"], top.Select(p => p.Name));
-        Assert.Equal(10, top[0].CpuPercent, 3); // 800 ms / 1 sn / 8 çekirdek
+        Assert.Equal(10, top[0].CpuPercent, 3); // 800 ms / 1 s / 8 cores
         Assert.Equal(100, top[0].MemoryMb, 3);
     }
 

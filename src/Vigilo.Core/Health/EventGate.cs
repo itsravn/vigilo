@@ -1,10 +1,10 @@
 namespace Vigilo.Core.Health;
 
 /// <summary>
-/// Yanlış alarm hedefi (normal haftada en fazla 1 uyarı) için tek karar noktası:
-/// - Sorun kapalıdan açığa geçince uyarı verilir, ama aynı anahtar için bekleme süresi dolmadıysa verilmez.
-/// - Açık kaldığı sürece tekrar uyarı verilmez.
-/// - Sorun ancak ClearAfter boyunca kesintisiz görülmezse kapanır; arada yeniden görülürse açık kalır.
+/// Single decision point for the false-alarm target (at most 1 warning in a normal week):
+/// - A warning is raised when a problem goes from off to on, but not while the cooldown for the same key is running.
+/// - No repeated warning while it stays on.
+/// - A problem only clears after it has been absent for ClearAfter without interruption; if it reappears meanwhile it stays on.
 /// </summary>
 public static class EventGate
 {
@@ -17,7 +17,7 @@ public static class EventGate
         {
             if (prev.Active)
             {
-                // Açık kalıyor; bekleyen kapanma varsa iptal.
+                // Stays on; cancel any pending clear.
                 return (prev with { InactiveSince = 0 }, null);
             }
 

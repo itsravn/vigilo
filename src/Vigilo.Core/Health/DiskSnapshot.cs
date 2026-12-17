@@ -3,13 +3,13 @@ using Vigilo.Core.Sensors;
 namespace Vigilo.Core.Health;
 
 /// <summary>
-/// Bir diskin yavaş kademede (10 dk) okunan sağlık değerleri; sensörü olmayan değer NaN. LHM, var olan ama
-/// okunamayan SMART değerini 0 verir; kural 0'ı anlamsız durumlarda (eşik, sıcaklık) geçersiz sayar.
-/// PercentageUsed: üreticinin tahmini ömür tüketimi (NVMe "Percentage Used"; yoksa 100 − "Life").
-/// AvailableSpare / SpareThreshold: NVMe yedek alanı ve üreticinin kritik eşiği (%).
-/// WarningTemperature: diskin kendi bildirdiği uyarı sıcaklığı (NVMe); yoksa NaN.
-/// LHM, SATA SSD'lerde ömrü yalnızca "Life" olarak (üretici destekliyorsa), HDD'lerde yalnızca sıcaklığı verir;
-/// yeniden atanan sektör gibi SMART öznitelikleri sensör olarak gelmez.
+/// Health values of one disk read on the slow tier (10 min); NaN for values without a sensor. LHM reports an existing
+/// but unreadable SMART value as 0; the rule treats 0 as invalid where it makes no sense (threshold, temperature).
+/// PercentageUsed: vendor estimate of life used (NVMe "Percentage Used"; otherwise 100 − "Life").
+/// AvailableSpare / SpareThreshold: NVMe spare capacity and the vendor's critical threshold (%).
+/// WarningTemperature: warning temperature reported by the disk itself (NVMe); NaN otherwise.
+/// On SATA SSDs LHM only reports life as "Life" (if the vendor supports it), on HDDs only temperature;
+/// SMART attributes such as reallocated sectors do not come through as sensors.
 /// </summary>
 public readonly record struct DiskSnapshot(
     string Key,
@@ -21,14 +21,14 @@ public readonly record struct DiskSnapshot(
     float WarningTemperature = float.NaN)
 {
     /// <summary>
-    /// Dönen (mekanik) disk mi; LHM NVMe ve SSD saymadığı her diske "/hdd/" kimliği verir (SSD olarak tanınmayan
-    /// harici SSD'ler de buraya düşer). HDD'ler uyandırılmamak için yavaş kademede zaten okunmaz.
+    /// Whether this is a spinning (mechanical) disk; LHM gives a "/hdd/" id to every disk it does not count as NVMe or SSD
+    /// (external SSDs not recognized as SSDs end up here too). HDDs are never read on the slow tier, so they are not woken up.
     /// </summary>
     public bool IsHdd => Key.StartsWith("/hdd/", StringComparison.Ordinal);
 
     /// <summary>
-    /// LHM depolama sensörlerini diske göre toplar. Disk anahtarı sensör kimliğinin donanım kısmıdır
-    /// ("/nvme/0/level/100" → "/nvme/0"). Sağlık değeri olmayan (yalnızca doluluk/hız veren) diskler atlanır.
+    /// Groups LHM storage sensors by disk. The disk key is the hardware part of the sensor id
+    /// ("/nvme/0/level/100" → "/nvme/0"). Disks without health values (only usage/speed) are skipped.
     /// </summary>
     public static List<DiskSnapshot> From(IReadOnlyList<SensorInfo> sensors, ReadOnlySpan<SensorReading> readings)
     {

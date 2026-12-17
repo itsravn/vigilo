@@ -6,8 +6,8 @@ using Vigilo.Core.Dashboard;
 namespace Vigilo.App;
 
 /// <summary>
-/// Tepsi simgesini çizer: renkli yuvarlatılmış kare üstünde değer. Yalnızca metin veya seviye değişince
-/// yeni simge üretilir; önceki simgenin GDI tanıtıcısı serbest bırakılır (sızıntı yok).
+/// Draws the tray icon: the value on a colored rounded square. A new icon is created only when the text or level
+/// changes; the previous icon's GDI handle is released (no leak).
 /// </summary>
 internal sealed class TrayIconRenderer : IDisposable
 {
@@ -18,7 +18,7 @@ internal sealed class TrayIconRenderer : IDisposable
     private IndicatorLevel _lastLevel;
     private (Icon? Icon, nint Handle) _pendingRelease;
 
-    // Çizim nesneleri bir kez oluşturulur; simge değiştikçe yeniden ayrılmaz.
+    // Drawing objects are created once; they are not reallocated as the icon changes.
     private readonly Font _font2;
     private readonly Font _font3;
     private readonly StringFormat _format = new() { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
@@ -31,7 +31,7 @@ internal sealed class TrayIconRenderer : IDisposable
         _font3 = new Font("Segoe UI", _size * 0.50f, FontStyle.Bold, GraphicsUnit.Pixel);
     }
 
-    /// <summary>Gerekirse yeni simge üretir. Değişiklik yoksa null döner.</summary>
+    /// <summary>Creates a new icon if needed. Returns null if nothing changed.</summary>
     public Icon? Render(string text, IndicatorLevel level)
     {
         if (_current is not null && text == _lastText && level == _lastLevel)
@@ -60,7 +60,7 @@ internal sealed class TrayIconRenderer : IDisposable
         nint handle = bitmap.GetHicon();
         var icon = Icon.FromHandle(handle);
 
-        // Önceki simge, tepsi yeni simgeyi aldıktan sonra serbest bırakılır (Release).
+        // The previous icon is released after the tray has taken the new one (Release).
         _pendingRelease = (_current, _currentHandle);
         _current = icon;
         _currentHandle = handle;
@@ -69,7 +69,7 @@ internal sealed class TrayIconRenderer : IDisposable
         return icon;
     }
 
-    /// <summary>Tepsiye yeni simge verildikten sonra çağrılır; eski GDI tanıtıcısını yok eder.</summary>
+    /// <summary>Called after the tray has been given the new icon; destroys the old GDI handle.</summary>
     public void ReleasePrevious()
     {
         var (icon, handle) = _pendingRelease;

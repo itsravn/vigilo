@@ -1,14 +1,14 @@
 name: Release
 
-# "v1.2.3" etiketi itilince kurulum paketi derlenir ve taslak (draft) GitHub Release olarak yüklenir.
-# Taslağı yayınlamak elle yapılır.
+# Pushing a "v1.2.3" tag builds the installer and uploads it as a draft GitHub Release.
+# Publishing the draft is done by hand.
 on:
   push:
     tags: ['v*.*.*']
   workflow_dispatch:
     inputs:
       version:
-        description: 'Sürüm (ör. 1.0.0); yalnızca paket derlenir, Release açılmaz'
+        description: 'Version (e.g. 1.0.0); only builds the package, does not create a Release'
         required: true
 
 permissions:

@@ -12,12 +12,12 @@ public enum HistoryResolution
 public readonly record struct HistoryPoint(long Timestamp, float Average, float Minimum, float Maximum);
 
 /// <summary>
-/// Geçmiş görünümü sorguları. <see cref="VigiloDatabase.OpenReader"/> ile açılmış ayrı bir bağlantıyla çağrılmalıdır
-/// (yazıcı bağlantısı StorageWorker'a aittir). Henüz özetlenmemiş son saatler ham veriden anında hesaplanır.
+/// History view queries. Must be called with a separate connection opened with <see cref="VigiloDatabase.OpenReader"/>
+/// (the writer connection belongs to StorageWorker). The latest hours not yet rolled up are computed from raw data on the fly.
 /// </summary>
 public static class HistoryQuery
 {
-    /// <summary>Aralığın uzunluğuna ve verinin yaşına (saklama süresi) göre çözünürlük seçer.</summary>
+    /// <summary>Picks a resolution based on the range length and the age of the data (retention).</summary>
     public static HistoryResolution ResolutionFor(long fromUnix, long toUnix, long nowUnix, RetentionPolicy policy)
     {
         ArgumentNullException.ThrowIfNull(policy);
@@ -53,7 +53,7 @@ public static class HistoryQuery
             return points;
         }
 
-        // Özetlenmiş kısım tablodan, filigrandan sonrası ham veriden.
+        // Rolled-up part from the table, everything after the watermark from raw data.
         long watermark = Math.Max(fromUnix, VigiloDatabase.GetMeta(connection, Maintenance.Watermark, fromUnix));
         long summarizedTo = Math.Min(toUnix, watermark);
         if (resolution == HistoryResolution.Minute)

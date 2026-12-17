@@ -7,8 +7,8 @@ using Vigilo.Core.Sensors;
 namespace Vigilo.App;
 
 /// <summary>
-/// --dump: tüm kaynakları açar, iki örnek alır ve sensör tablosunu konsola (isteğe bağlı olarak dosyaya) yazar.
-/// Kullanım: Vigilo.App.exe --dump [--out dosya.txt] [--storage]
+/// --dump: opens all sources, takes two samples and writes the sensor table to the console (and optionally a file).
+/// Usage: Vigilo.App.exe --dump [--out file.txt] [--storage]
 /// </summary>
 internal static class DumpCommand
 {
@@ -35,7 +35,7 @@ internal static class DumpCommand
                 source.Open();
             }
 
-            // Hız sayaçları (PDH) ve bazı LHM değerleri ikinci örnekte anlamlı olur.
+            // Rate counters (PDH) and some LHM values only make sense from the second sample on.
             var readings = new SensorReading[sources.Max(s => s.Sensors.Count)];
             foreach (var source in sources)
             {

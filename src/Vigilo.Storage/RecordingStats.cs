@@ -2,15 +2,15 @@ using Microsoft.Data.Sqlite;
 
 namespace Vigilo.Storage;
 
-/// <summary>Kayıt sürekliliği: veritabanındaki en uzun kesintisiz kayıt dönemi.</summary>
-/// <param name="LongestRunHours">Ardışık iki tik arası en fazla <c>maxGapSeconds</c> olan en uzun dönem.</param>
-/// <param name="RawSpanHours">İlk ve son ham örnek arası süre.</param>
+/// <summary>Recording continuity: the longest uninterrupted recording period in the database.</summary>
+/// <param name="LongestRunHours">The longest period where two consecutive ticks are at most <c>maxGapSeconds</c> apart.</param>
+/// <param name="RawSpanHours">Time between the first and last raw sample.</param>
 public sealed record RecordingStats(double LongestRunHours, double RawSpanHours, long RawRows);
 
 public static class RecordingStatsQuery
 {
     /// <summary>
-    /// Ham tabloyu (ts = rowid, en fazla 7 gün ≈ 300 bin satır) sırayla tarar. Yalnızca öz testte çağrılır.
+    /// Scans the raw table (ts = rowid, at most 7 days ≈ 300k rows) in order. Only called in the self-test.
     /// </summary>
     public static RecordingStats Load(SqliteConnection connection, long maxGapSeconds)
     {

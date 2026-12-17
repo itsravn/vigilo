@@ -4,14 +4,14 @@ using System.Text;
 
 namespace Vigilo.App;
 
-/// <summary>WinExe bir süreçten konsola yazabilmek için üst konsola bağlanır.</summary>
+/// <summary>Attaches to the parent console so a WinExe process can write to it.</summary>
 internal static partial class NativeConsole
 {
     private const int AttachParentProcess = -1;
 
     public static void AttachToParentOrCreate()
     {
-        // Çıktı bir dosyaya/boruya yönlendirilmişse tanıtıcı zaten geçerlidir; konsola bağlanmaya gerek yok.
+        // If output is redirected to a file/pipe the handle is already valid; no need to attach to a console.
         if (!Console.IsOutputRedirected && !AttachConsole(AttachParentProcess))
         {
             AllocConsole();
@@ -25,13 +25,13 @@ internal static partial class NativeConsole
         }
         catch (IOException)
         {
-            // Yönlendirilmiş çıktıda kodlama ayarlanamaz; UTF-8 yazıcı yeterli.
+            // Encoding cannot be set on redirected output; a UTF-8 writer is enough.
         }
     }
 
     /// <summary>
-    /// Yalnızca üst süreç bir konsoldaysa (PowerShell, dotnet run) ona bağlanır; yeni pencere açmaz.
-    /// Tepside çalışan öz testin ilerlemesini konsola yazmak için.
+    /// Attaches only if the parent process is in a console (PowerShell, dotnet run); never opens a new window.
+    /// Used to print the progress of the self-test that runs in the tray.
     /// </summary>
     public static bool TryAttachParent()
     {
@@ -56,7 +56,7 @@ internal static partial class NativeConsole
 
     public static bool Attached { get; private set; }
 
-    /// <summary>Üst konsol yoksa kendi konsol penceresini açar.</summary>
+    /// <summary>Opens its own console window if there is no parent console.</summary>
     public static bool CreateOwn()
     {
         if (!AllocConsole())
@@ -78,7 +78,7 @@ internal static partial class NativeConsole
         return true;
     }
 
-    /// <summary>Konsola bağlıysa saatli bir satır yazar; değilse hiçbir şey yapmaz.</summary>
+    /// <summary>Writes a timestamped line if attached to a console; otherwise does nothing.</summary>
     public static void Log(string message)
     {
         if (!Attached)
@@ -92,15 +92,15 @@ internal static partial class NativeConsole
         }
         catch (IOException)
         {
-            // Konsol kapatıldıysa yazmayı bırak.
+            // Stop writing if the console was closed.
             Attached = false;
         }
     }
 
     /// <summary>
-    /// Çıktı bir boruya yönlendirilmişse (PowerShell "| Out-Host", "> dosya") okuyan taraf baytları üst
-    /// konsolun kod sayfasıyla (Türkçe Windows'ta çoğunlukla 857) çözer; UTF-8 yazarsak "ş" "┼ş" görünür.
-    /// Bu yüzden üst konsolun kod sayfası öğrenilip onunla yazılır. Konsola doğrudan yazarken UTF-8 kullanılır.
+    /// When output is redirected to a pipe (PowerShell "| Out-Host", "> file") the reader decodes the bytes with the
+    /// parent console's code page (usually 857 on Turkish Windows); if we write UTF-8, "ş" shows up as "┼ş".
+    /// So the parent console's code page is looked up and used. UTF-8 is used when writing to the console directly.
     /// </summary>
     private static Encoding WriterEncoding()
     {

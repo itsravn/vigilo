@@ -11,7 +11,7 @@ public sealed class DashboardLayoutTests
     {
         var layout = DashboardLayout.Resolve(DashboardCatalog.Full());
 
-        Assert.Equal(15, layout.CpuLoad); // PDH "CPU Utility", Görev Yöneticisi ile aynı değer
+        Assert.Equal(15, layout.CpuLoad); // PDH "CPU Utility", the same value as Task Manager
         Assert.Equal(1, layout.CpuTemp);
         Assert.Equal([2, 3], layout.CpuClocks);
         Assert.Equal(4, layout.CpuPower);
@@ -57,7 +57,7 @@ public sealed class DashboardLayoutTests
         var layout = DashboardLayout.Resolve(sensors);
         Assert.Equal(0, layout.CpuLoad);
         Assert.Equal(-1, layout.DiskActive);
-        Assert.True(layout.NetDown >= 0); // ağ PDH'den değil, NetSource'tan
+        Assert.True(layout.NetDown >= 0); // network comes from NetSource, not PDH
     }
 
     [Fact]

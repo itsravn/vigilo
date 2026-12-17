@@ -3,17 +3,17 @@ using System.Runtime.InteropServices;
 
 namespace Vigilo.Core.Sensors;
 
-/// <summary>Ağ sayaçlarının ham kaynağı: fiziksel arayüzlerin toplam alınan/gönderilen baytı. Test için arayüz.</summary>
+/// <summary>Raw source of the network counters: total received/sent bytes of physical interfaces. Interface for tests.</summary>
 public interface INetCounters
 {
-    /// <summary>Toplam bayt sayaçları; okunamazsa false.</summary>
+    /// <summary>Total byte counters; false if unreadable.</summary>
     bool TryRead(out ulong received, out ulong sent);
 }
 
 /// <summary>
-/// Ağ indirme/yükleme hızı, doğrudan iphlpapi (GetIfEntry2) ile. PDH'nin "Network Interface" nesnesi her turda
-/// tüm NDIS arayüzlerini perflib üzerinden topladığı için örnekleme turunun en pahalı parçasıydı; burada yalnızca
-/// fiziksel arayüzlerin sayaçları okunur ve hız iki okuma arasındaki farktan hesaplanır.
+/// Network download/upload speed, directly from iphlpapi (GetIfEntry2). PDH's "Network Interface" object gathered all
+/// NDIS interfaces through perflib on every round and was the most expensive part of the sampling round; here only the
+/// counters of physical interfaces are read and the speed is computed from the difference between two reads.
 /// </summary>
 public sealed class NetSource : ISensorSource
 {
@@ -89,7 +89,7 @@ public sealed class NetSource : ISensorSource
     }
 }
 
-/// <summary>Bayt sayaçlarından saniyelik hız. İlk okuma veya sayaç geri giderse (arayüz değişti) NaN.</summary>
+/// <summary>Per-second rate from byte counters. NaN on the first read or if a counter goes backwards (interface changed).</summary>
 public struct NetRate
 {
     private ulong _rx;
@@ -97,7 +97,7 @@ public struct NetRate
     private long _stamp;
     private bool _has;
 
-    /// <param name="stamp">Stopwatch zaman damgası.</param>
+    /// <param name="stamp">Stopwatch timestamp.</param>
     public (float Rx, float Tx) Update(ulong received, ulong sent, long stamp)
     {
         var result = (float.NaN, float.NaN);
@@ -113,12 +113,12 @@ public struct NetRate
 }
 
 /// <summary>
-/// Fiziksel arayüzler (donanım, filtre değil, loopback değil) açılışta ve 30 sn'de bir GetIfTable2 ile seçilir;
-/// her turda yalnızca onlar GetIfEntry2 ile okunur. Önceden ayrılmış yerel tampon: turda yönetilen bellek ayrılmaz.
+/// Physical interfaces (hardware, not filter, not loopback) are selected with GetIfTable2 at open and every 30 s;
+/// on each round only those are read with GetIfEntry2. Preallocated native buffer: no managed allocation per round.
 /// </summary>
 internal sealed unsafe partial class IpHelperCounters : INetCounters, IDisposable
 {
-    // MIB_IF_ROW2 (x64) alan konumları.
+    // MIB_IF_ROW2 (x64) field offsets.
     private const int RowSize = 1352;
     private const int OffIndex = 8;
     private const int OffType = 1128;
@@ -129,7 +129,7 @@ internal sealed unsafe partial class IpHelperCounters : INetCounters, IDisposabl
     private const int IfTypeSoftwareLoopback = 24;
     private const int IfOperStatusUp = 1;
     private const int MaxInterfaces = 16;
-    private const int RefreshEvery = 15; // tur (2 sn'de bir: 30 sn)
+    private const int RefreshEvery = 15; // rounds (every 2 s: 30 s)
 
     private readonly uint[] _indices = new uint[MaxInterfaces];
     private byte* _row = (byte*)NativeMemory.AllocZeroed(RowSize);

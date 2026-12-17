@@ -20,9 +20,9 @@ using Vigilo.Storage;
 namespace Vigilo.App;
 
 /// <summary>
-/// Varsayılan çalışma kipi: tepsi simgesi, sağ tık menüsü ve açılır panel.
-/// Panel kapalıyken UI tarafında yalnızca simge zamanlayıcısı çalışır (2 sn, tam ekran uygulamada 10 sn)
-/// ve simge yalnızca gösterilen değer değişince yeniden çizilir.
+/// Default mode: tray icon, right-click menu and flyout panel.
+/// While the panel is closed, the only UI work is the icon timer (2 s, 10 s while a fullscreen app runs),
+/// and the icon is redrawn only when the displayed value changes.
 /// </summary>
 internal sealed class TrayApp : IPanelHost, ISelfTestHost, IDisposable
 {
@@ -32,7 +32,7 @@ internal sealed class TrayApp : IPanelHost, ISelfTestHost, IDisposable
     private static readonly TimeSpan IconTick = SampleTick;
     private static readonly TimeSpan IconTickFullScreen = TimeSpan.FromSeconds(10);
 
-    // Simgeye tıklamak önce paneli kapatır (Deactivated), sonra tık gelir; bu sürede gelen tık paneli yeniden açmaz.
+    // Clicking the icon first closes the panel (Deactivated), then the click arrives; a click in that window does not reopen the panel.
     private static readonly TimeSpan ReopenGuard = TimeSpan.FromMilliseconds(300);
 
     private readonly string _settingsPath = AppSettings.DefaultPath;
@@ -61,15 +61,15 @@ internal sealed class TrayApp : IPanelHost, ISelfTestHost, IDisposable
     private HealthSensors _healthSensors = HealthSensors.None;
     private readonly HealthJob _health = new([new RamPressureRule(), new IdleLoadRule(), new TempDriftRule(), new GpuThrottleRule(), new DiskHealthRule()]);
 
-    // Yavaş kademe: NVMe sağlık sayfası 10 dk'da bir, Windows'un depolama sürücüsünden (LHM'siz) okunur.
+    // Slow tier: the NVMe health log is read every 10 min from Windows' storage driver (without LHM).
     private readonly DiskHealthReader _disks = new(NvmeHealthReader.Read);
     private bool _panelPrewarmed;
 
-    // Oyun oturumu: algılama ve biriktirme UI zamanlayıcısında (simge turu), kayıt StorageWorker'da.
+    // Game sessions: detection and accumulation on the UI timer (icon tick), recording on the StorageWorker.
     private readonly GameSessionDetector _session = new();
     private readonly SessionAccumulator _sessionAcc = new();
     private string? _sessionProcess;
-    private long _sessionId = -1; // yalnızca kayıt iş parçacığı okur/yazar
+    private long _sessionId = -1; // read/written only by the storage thread
     private bool _exitAfterSelfTest;
     private long _maxUiTickTicks;
     private long _maxUiTickCycles;
@@ -77,7 +77,7 @@ internal sealed class TrayApp : IPanelHost, ISelfTestHost, IDisposable
     private string? _testStatus;
     private Dispatcher? _dispatcher;
 
-    /// <summary>Tanı deneyi (--no-nvml): bkz. LhmOptions.DisableNvml.</summary>
+    /// <summary>Diagnostic experiment (--no-nvml): see LhmOptions.DisableNvml.</summary>
     private static bool s_noNvml;
 
     private TrayApp()
@@ -87,15 +87,15 @@ internal sealed class TrayApp : IPanelHost, ISelfTestHost, IDisposable
         Ring = RingBuffer.ForWindow(TimeSpan.FromMinutes(10), SampleTick);
         _writer = new BatchWriter(_db);
         _storage = new StorageWorker(_writer, _db, TimeProvider.System);
-        // NVIDIA kartları doğrudan NVML ile (LHM'nin NVIDIA okuması tepe CPU bütçesini aşıyor); NVML yoksa LHM okur.
-        // NvmlSource LHM'den önce açılmalı: LHM açılırken onun durumuna bakar.
+        // NVIDIA cards are read directly through NVML (LHM's NVIDIA path breaks the CPU peak budget); without NVML, LHM reads them.
+        // NvmlSource must be opened before LHM: LHM checks its state while opening.
         var nvml = new NvmlSource();
         _lhm = new LhmSource(LhmOptions.FastTier with
         {
             DisableNvml = s_noNvml,
             SkipNvidiaGpu = () => !s_noNvml && nvml.Status == SourceStatus.Full,
         }, Autostart.IsElevated);
-        SourceRegistration[] sources = s_noNvml // tanı deneyi: eski LHM yolu
+        SourceRegistration[] sources = s_noNvml // diagnostic experiment: the old LHM path
             ? [new(_lhm, SampleTick), new(new PdhSource(), SampleTick), new(new NetSource(), SampleTick)]
             : [new(nvml, SampleTick), new(_lhm, SampleTick), new(new PdhSource(), SampleTick), new(new NetSource(), SampleTick)];
         _sampler = new SamplerService(
@@ -133,28 +133,28 @@ internal sealed class TrayApp : IPanelHost, ISelfTestHost, IDisposable
 
     public string AccessShort => FullAccess ? "PawnIO etkin" : "Sınırlı mod";
 
-    /// <summary>Tanı metnindeki "Sensör erişimi" satırı.</summary>
+    /// <summary>The "Sensör erişimi" (sensor access) line of the diagnostic text.</summary>
     private string AccessLong => DiagnosticReport.AccessText(_lhm.Status, _lhm.StatusDetail)
         + (s_noNvml ? " (tanı deneyi: NVIDIA NVML kapalı, GPU gücü okunmuyor)" : "");
 
-    /// <param name="selfTestMinutes">Verilirse uygulama açıldıktan 30 sn sonra öz test başlar (--selftest).</param>
+    /// <param name="selfTestMinutes">If given, the self-test starts 30 s after the app starts (--selftest).</param>
     public static int Run(int? selfTestMinutes = null, bool cpuOnly = false, bool noNvml = false)
     {
         s_noNvml = noNvml;
         using var mutex = new Mutex(initiallyOwned: false, MutexName);
         if (!TryAcquire(mutex, selfTestMinutes is not null))
         {
-            // Zaten çalışıyor: ikinci kopya sessizce çıkar.
+            // Already running: the second instance exits silently.
             return 0;
         }
 
-        // UI dışı iş parçacıklarındaki beklenmeyen hatalar da günlüğe düşsün (süreç yine kapanır).
+        // Unexpected errors on non-UI threads should also end up in the log (the process still exits).
         AppDomain.CurrentDomain.UnhandledException += (_, e) => WriteCrashLog(e.ExceptionObject as Exception);
 
         ProcessTuning.ApplyBackgroundMode();
 
-        // Panel 360 px'lik basit bir yüzey: GPU (Direct3D) yerine yazılımla çizilir. Böylece grafik sürücüsünün
-        // DLL'leri ve D3D cihazı hiç yüklenmez (RAM, ilk açılış süresi ve "GPU %0" hedefi için).
+        // The panel is a simple 360 px surface: it is rendered in software instead of on the GPU (Direct3D). That way the
+        // graphics driver's DLLs and a D3D device are never loaded (for RAM, first-open time and the "0 % GPU" goal).
         System.Windows.Media.RenderOptions.ProcessRenderMode = System.Windows.Interop.RenderMode.SoftwareOnly;
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         TrayApp tray;
@@ -189,12 +189,12 @@ internal sealed class TrayApp : IPanelHost, ISelfTestHost, IDisposable
             tray.Start(app);
             if (selfTestMinutes is { } minutes)
             {
-                // Bekçiye UI'nin canlı olduğunu bildir (UI donarsa bekçi bunu yazar).
+                // Tell the watchdog that the UI is alive (if the UI freezes, the watchdog logs it).
                 var ping = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(5) };
                 ping.Tick += (_, _) => SelfTestWatchdog.PingFromUi();
                 ping.Start();
 
-                // Açılış maliyeti ölçüme karışmasın.
+                // Keep the startup cost out of the measurement.
                 SelfTestWatchdog.Step("Vigilo tepside çalışıyor. Isınma: 30 sn sonra ölçüm başlayacak.");
                 var warmup = new DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
                 warmup.Tick += (_, _) =>
@@ -213,8 +213,8 @@ internal sealed class TrayApp : IPanelHost, ISelfTestHost, IDisposable
     private static void Log(string message) => SelfTestWatchdog.Step(message);
 
     /// <summary>
-    /// Tek kopya kilidi. Öz testte önceki bir Vigilo (ör. eski bir testten kalan, tepsiye gizlenmiş kopya)
-    /// kilidi tutuyorsa onu kapatır; aksi halde yeni kopya sessizce çıkar.
+    /// Single-instance lock. In the self-test, if an earlier Vigilo (e.g. a copy hidden in the tray, left over from an
+    /// old test) holds the lock, it is closed; otherwise the new instance exits silently.
     /// </summary>
     private static bool TryAcquire(Mutex mutex, bool selfTest)
     {
@@ -261,14 +261,14 @@ internal sealed class TrayApp : IPanelHost, ISelfTestHost, IDisposable
         }
         catch (AbandonedMutexException)
         {
-            // Önceki kopya kilidi bırakmadan kapandı; kilit artık bizde.
+            // The previous instance exited without releasing the lock; the lock is ours now.
             return true;
         }
     }
 
     private void Start(Application app)
     {
-        // Sıra önemli: storage önce, sampler sonra; kapanışta tersi.
+        // Order matters: storage first, sampler second; the reverse on shutdown.
         Log("Sensörler açılıyor (LibreHardwareMonitor, PawnIO). Bu birkaç saniye sürebilir.");
         _sampler.Open();
         Layout = DashboardLayout.Resolve(_sampler.Sensors);
@@ -303,9 +303,9 @@ internal sealed class TrayApp : IPanelHost, ISelfTestHost, IDisposable
         _timer.Start();
         UpdateIcon();
         SchedulePrewarm();
-        // İlk değerlendirme açılıştan 15 sn sonra: sağlık kodunun tek seferlik derleme maliyeti (kısa testte ölçüldü:
-        // ~480 ms CPU, neredeyse tamamı JIT) oyun sırasına değil açılış ısınmasına düşsün. Sonrası 10 dk'da bir
-        // (sonraki turlar derlenmiş kodla çalışır).
+        // First evaluation 15 s after startup: the one-off compile cost of the health code (measured in a short test:
+        // ~480 ms CPU, almost all JIT) lands in the startup warm-up instead of during a game. After that every 10 min
+        // (later runs use compiled code).
         _healthTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = FirstHealthDelay };
         _healthTimer.Tick += (_, _) =>
         {
@@ -320,7 +320,7 @@ internal sealed class TrayApp : IPanelHost, ISelfTestHost, IDisposable
             SaveSettings(_settings with { LimitedModeNoticeShown = true });
         }
 
-        // Görev Zamanlayıcı sorgusu ~100 ms sürebilir; menü açılmadan arka planda öğrenilir.
+        // The Task Scheduler query can take ~100 ms; it is looked up in the background before the menu opens.
         ThreadPool.QueueUserWorkItem(_ =>
         {
             bool enabled = SafeIsAutostartEnabled();
@@ -335,9 +335,9 @@ internal sealed class TrayApp : IPanelHost, ISelfTestHost, IDisposable
     }
 
     /// <summary>
-    /// İlk açılış soğukken ~470 ms sürüyordu (JIT, yazı tipi, çizim altyapısı). Başlangıçtan biraz sonra panel
-    /// ekran dışında bir kez çizilip kapatılır; kullanıcının ilk tıklaması da ısınmış açılış olur.
-    /// Öz testte de aynı yol çalışır (30 sn ısınma bitmeden), böylece ölçüm gerçek kullanımı yansıtır.
+    /// The first cold open took ~470 ms (JIT, fonts, rendering stack). Shortly after startup the panel is drawn once
+    /// off-screen and closed, so the user's first click is a warm open too.
+    /// The self-test goes through the same path (before its 30 s warm-up ends), so the measurement reflects real use.
     /// </summary>
     private void SchedulePrewarm()
     {
@@ -364,7 +364,7 @@ internal sealed class TrayApp : IPanelHost, ISelfTestHost, IDisposable
     private static readonly TimeSpan PrewarmDelay = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan PrewarmRetry = TimeSpan.FromSeconds(30);
 
-    /// <summary>Ekran dışındaki pencere herhangi bir nedenle çizilmezse en geç bu sürede kapatılır.</summary>
+    /// <summary>If the off-screen window is not drawn for any reason, it is closed after at most this long.</summary>
     private static readonly TimeSpan PrewarmTimeout = TimeSpan.FromSeconds(5);
 
     private void Prewarm()
@@ -390,7 +390,7 @@ internal sealed class TrayApp : IPanelHost, ISelfTestHost, IDisposable
             panel.Show();
             SelfTestWatchdog.Write("Panel arka planda hazırlanıyor (ilk açılış hızlı olsun diye).");
         }
-#pragma warning disable CA1031 // Isıtma başarısız olursa ilk açılış yalnızca biraz yavaş olur.
+#pragma warning disable CA1031 // If warm-up fails, the first open is just a little slower.
         catch (Exception ex)
 #pragma warning restore CA1031
         {
@@ -467,8 +467,8 @@ internal sealed class TrayApp : IPanelHost, ISelfTestHost, IDisposable
             panel.Closed += (_, _) =>
             {
                 ProcessTuning.SetBackgroundMode(true);
-                // Panel nesneleri bir sonraki GC'de toplanır. Çalışma kümesi bilerek kırpılmıyor: ölçümü
-                // yapay olarak düşürür. Panel kapandıktan sonraki bellek PC'de PerfProbe ile ölçülecek.
+                // Panel objects are collected at the next GC. The working set is deliberately not trimmed: that would lower the
+                // measurement artificially. Memory after the panel closes is measured with PerfProbe on a real PC.
                 _panel = null;
                 _panelClosedAt = Stopwatch.GetTimestamp();
             };
@@ -481,14 +481,14 @@ internal sealed class TrayApp : IPanelHost, ISelfTestHost, IDisposable
         }
         catch
         {
-            // Panel açılamazsa süreç ön plan kipinde kalmasın (panel kapalı CPU bütçesi).
+            // If the panel fails to open, the process must not stay in foreground mode (panel-closed CPU budget).
             _panel = null;
             ProcessTuning.SetBackgroundMode(true);
             try
             {
                 panel?.CloseOnce();
             }
-#pragma warning disable CA1031 // Asıl hata aşağıda yeniden fırlatılıyor.
+#pragma warning disable CA1031 // The original error is rethrown below.
             catch (Exception)
 #pragma warning restore CA1031
             {
@@ -538,7 +538,7 @@ internal sealed class TrayApp : IPanelHost, ISelfTestHost, IDisposable
         FlyoutWindow.MaxRefreshTicks = 0;
         if (_cyclesPerMs <= 0)
         {
-            // Döngüleri milisaniyeye çevirmek için; ölçüm başlamadan önce bir kez (~50 ms).
+            // For converting cycles to milliseconds; once before measuring starts (~50 ms).
             _cyclesPerMs = ThreadCpu.CalibrateCyclesPerMs();
         }
     }
@@ -560,7 +560,7 @@ internal sealed class TrayApp : IPanelHost, ISelfTestHost, IDisposable
 
     private double Cpu(long cycles) => ThreadCpu.ToMs(cycles, _cyclesPerMs);
 
-    /// <summary>Kaynak başına Poll süreleri ve LHM'de donanım başına Update süreleri.</summary>
+    /// <summary>Poll time per source and Update time per LHM hardware item.</summary>
     private List<PartTiming> ReadParts()
     {
         var parts = new List<PartTiming>();
@@ -595,8 +595,8 @@ internal sealed class TrayApp : IPanelHost, ISelfTestHost, IDisposable
     }
 
     /// <summary>
-    /// 10 dakikada bir: kullanıcının boşta olup olmadığı ve tam ekran durumu burada (UI) alınır; seriler, kurallar ve
-    /// veritabanı kayıt iş parçacığında çalışır. Gösterilecek uyarılar UI'a geri gelir.
+    /// Every 10 minutes: whether the user is idle and the fullscreen state are read here (UI); series, rules and the
+    /// database run on the storage thread. Warnings to show come back to the UI.
     /// </summary>
     private void EvaluateHealth()
     {
@@ -605,7 +605,7 @@ internal sealed class TrayApp : IPanelHost, ISelfTestHost, IDisposable
             return;
         }
 
-        // Gamepad girdisi GetLastInputInfo'ya yansımaz: son değerlendirmeden beri kumanda kullanıldıysa boşta sayılmaz.
+        // Gamepad input is not reflected in GetLastInputInfo: if a gamepad was used since the last evaluation, the user is not idle.
         double idle = NativeMethods.GamepadUsedSinceLastCheck() ? 0 : NativeMethods.UserIdleSeconds();
         bool fullScreen = NativeMethods.IsFullScreenAppRunning();
         var settings = _settings.Notifications;
@@ -669,7 +669,7 @@ internal sealed class TrayApp : IPanelHost, ISelfTestHost, IDisposable
         var indicator = TrayIndicator.Current(Layout, Ring, _settings.IconMetric, Paused, age);
         if (_shown is { } shown && shown.Indicator == indicator && shown.Paused == Paused)
         {
-            return; // Değişiklik yok: ne simge ne ipucu yeniden üretilir.
+            return; // No change: neither the icon nor the tooltip is regenerated.
         }
 
         try
@@ -688,18 +688,18 @@ internal sealed class TrayApp : IPanelHost, ISelfTestHost, IDisposable
             }
 
             string tip = TrayIndicator.Tooltip(indicator, Paused) + (_testStatus is null ? "" : " · " + _testStatus);
-            _icon.ToolTipText = tip.Length <= MaxTooltip ? tip : tip[..MaxTooltip]; // kabuk sınırı 127 karakter
+            _icon.ToolTipText = tip.Length <= MaxTooltip ? tip : tip[..MaxTooltip]; // shell limit is 127 characters
             _shown = (indicator, Paused);
         }
         catch (Exception ex) when (ex is System.Runtime.InteropServices.ExternalException or ArgumentException)
         {
-            // Geçici GDI+/kabuk hatası: bu tik atlanır, sonraki tikte yeniden denenir.
+            // Transient GDI+/shell error: this tick is skipped and retried on the next one.
         }
     }
 
     /// <summary>
-    /// Simge turunda (2 sn, tam ekranda 10 sn) çağrılır. Başlangıç ve bitiş veritabanına kayıt iş parçacığında yazılır;
-    /// oturumdaki performans düşüşleri, 10 dk'lık sağlık turlarının yazdığı olaylardan sayılır.
+    /// Called on the icon tick (2 s, 10 s in fullscreen). Start and end are written to the database on the storage thread;
+    /// performance drops in a session are counted from the events written by the 10-minute health runs.
     /// </summary>
     private void TrackSession(bool fullScreen)
     {
@@ -723,7 +723,7 @@ internal sealed class TrayApp : IPanelHost, ISelfTestHost, IDisposable
                 return;
         }
 
-        // Bitişi bekleyen 3 dk'nın boşta değerleri özete girmesin.
+        // Keep the idle values of the 3 minutes waiting for the end out of the summary.
         if (_session.Active && _session.Playing)
         {
             _sessionAcc.Add(Latest(Layout.CpuTemp), Latest(Layout.CpuLoad), Latest(Layout.GpuTemp), Latest(Layout.GpuLoad));
@@ -828,7 +828,7 @@ internal sealed class TrayApp : IPanelHost, ISelfTestHost, IDisposable
             return;
         }
 
-        // IsCheckable: tıklama işareti zaten çevirdi; istenen durum budur. Sonucu arka planda öğrenip düzeltiriz.
+        // IsCheckable: the click already flipped the check mark; that is the requested state. We find out the result in the background and fix it.
         bool want = _autostartItem.IsChecked;
         _autostartItem.IsEnabled = false;
         ThreadPool.QueueUserWorkItem(_ =>
@@ -883,7 +883,7 @@ internal sealed class TrayApp : IPanelHost, ISelfTestHost, IDisposable
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            // Ayar kaydedilemese de bu oturumda geçerli kalır.
+            // Even if the setting cannot be saved, it stays in effect for this session.
         }
     }
 
@@ -895,7 +895,7 @@ internal sealed class TrayApp : IPanelHost, ISelfTestHost, IDisposable
         _panel?.CloseOnce();
         if (_session.Active)
         {
-            // Oturum sürerken düzgün kapanış: oyunun son görüldüğü ana kadarki özetle kapatılır (Stop bekleyen işleri çalıştırır).
+            // Clean shutdown during a session: it is closed with the summary up to the moment the game was last seen (Stop runs pending work).
             EndSession(_session.StartedAt, _session.LastActive);
         }
 
@@ -916,7 +916,7 @@ internal sealed class TrayApp : IPanelHost, ISelfTestHost, IDisposable
         }
         catch (Exception logEx) when (logEx is IOException or UnauthorizedAccessException)
         {
-            // Günlük yazılamıyorsa yapılacak bir şey yok.
+            // Nothing to do if the log cannot be written.
         }
     }
 

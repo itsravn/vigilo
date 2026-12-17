@@ -5,11 +5,11 @@ using Vigilo.Core.Sensors;
 namespace Vigilo.Storage;
 
 /// <summary>
-/// Örnekleri bellekte biriktirir ve <see cref="Flush"/> çağrıldığında tek transaction ve hazırlanmış komutla yazar.
-/// Her tik tek bir ham satırdır (kayıtlı sensörlerin değerleri paketlenmiş BLOB olarak); satırlar dosyanın
-/// sonuna eklendiği için yazma çoğaltması düşüktür.
-/// OnSample toplayıcı iş parçacığında çalışır ve yalnızca önceden ayrılmış dizilere kopyalar.
-/// Flush StorageWorker iş parçacığında çalışır; yazıcı bağlantısına yalnızca o dokunur.
+/// Buffers samples in memory and writes them with a single transaction and a prepared command when <see cref="Flush"/> is called.
+/// Each tick is a single raw row (values of recorded sensors as a packed BLOB); rows are appended to the end of the file,
+/// so write amplification is low.
+/// OnSample runs on the collector thread and only copies into preallocated arrays.
+/// Flush runs on the StorageWorker thread; only that thread touches the writer connection.
 /// </summary>
 public sealed class BatchWriter : ISampleSink
 {
@@ -26,7 +26,7 @@ public sealed class BatchWriter : ISampleSink
     private long _failedTicks;
     private long _writtenTicks;
 
-    /// <param name="maxTicksPerBatch">Bir flush'a kadar tamponun taşıyabileceği tik sayısı. Taşan tikler sayılır ve atılır.</param>
+    /// <param name="maxTicksPerBatch">How many ticks the buffer can hold until a flush. Overflowing ticks are counted and dropped.</param>
     public BatchWriter(VigiloDatabase db, int maxTicksPerBatch = 90)
     {
         ArgumentNullException.ThrowIfNull(db);
@@ -35,16 +35,16 @@ public sealed class BatchWriter : ISampleSink
         _maxTicksPerBatch = maxTicksPerBatch;
     }
 
-    /// <summary>Diske kaydedilen sensör sayısı (RecordingFilter'dan geçenler).</summary>
+    /// <summary>Number of sensors recorded to disk (those that pass RecordingFilter).</summary>
     public int RecordedSensorCount => Volatile.Read(ref _recorded).Length;
 
-    /// <summary>Tampon dolduğu için atılan tik sayısı. Sıfırdan büyükse flush gecikiyor demektir.</summary>
+    /// <summary>Number of ticks dropped because the buffer was full. Greater than zero means flushes are late.</summary>
     public long DroppedTicks => Interlocked.Read(ref _droppedTicks);
 
-    /// <summary>Yazma hatası yüzünden kaybolan tik sayısı.</summary>
+    /// <summary>Number of ticks lost because of write errors.</summary>
     public long FailedTicks => Interlocked.Read(ref _failedTicks);
 
-    /// <summary>Şimdiye kadar yazılan tik (ham satır) sayısı.</summary>
+    /// <summary>Number of ticks (raw rows) written so far.</summary>
     public long WrittenTicks => Interlocked.Read(ref _writtenTicks);
 
     public void Initialize(IReadOnlyList<SensorInfo> sensors)
@@ -115,7 +115,7 @@ public sealed class BatchWriter : ISampleSink
         }
     }
 
-    /// <summary>Biriken tikleri tek transaction ile yazar. Yazılan tik sayısını döndürür. Hata yeniden fırlatılır.</summary>
+    /// <summary>Writes the buffered ticks in a single transaction. Returns the number of ticks written. Errors are rethrown.</summary>
     public int Flush()
     {
         Batch toWrite;

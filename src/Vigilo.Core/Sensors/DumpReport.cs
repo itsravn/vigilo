@@ -2,7 +2,7 @@ using System.Globalization;
 
 namespace Vigilo.Core.Sensors;
 
-/// <summary>--dump çıktısını üretir: kaynak durumu ve sensör tablosu.</summary>
+/// <summary>Produces the --dump output: source status and sensor table.</summary>
 public static class DumpReport
 {
     private const string Missing = "—";

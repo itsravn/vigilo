@@ -4,7 +4,7 @@ using System.Text;
 
 namespace Vigilo.Core.Sensors;
 
-/// <summary>NVML'nin kullanılan küçük alt kümesi (test edilebilir sınır). Okunamayan değer null.</summary>
+/// <summary>The small subset of NVML in use (testable boundary). Unreadable values are null.</summary>
 internal interface INvml
 {
     bool Init();
@@ -27,12 +27,12 @@ internal interface INvml
 }
 
 /// <summary>
-/// NVIDIA kartlarını doğrudan NVML ile okur (LHM'nin NVIDIA okuması yerine). LHM her turda NVAPI, D3DKMT, I2C ve
-/// NVML PCIe trafiği (20 ms örneklemeli) dahil onlarca çağrı yapıyor; öz testte tek tur 39 ms CPU sürdü ve tek
-/// çekirdek tepe bütçesini (2 sn'de 20 ms) aştı. Burada tur başına kart başına 6 hafif NVML çağrısı var; PCIe yok.
-/// Sensör kimlikleri ve adları LHM'ninkiyle aynı (geçmiş ve panel düzeni kopmaz). NVML yoksa kaynak Unavailable
-/// olur ve LHM NVIDIA'yı okumaya devam eder (bkz. <see cref="LhmOptions.SkipNvidiaGpu"/>).
-/// nvml.dll yalnızca System32'den tam yolla yüklenir.
+/// Reads NVIDIA cards directly through NVML (instead of LHM's NVIDIA path). LHM makes dozens of calls per round,
+/// including NVAPI, D3DKMT, I2C and NVML PCIe traffic (20 ms sampling); in the self-test one round took 39 ms of CPU and
+/// broke the single-core peak budget (20 ms in 2 s). Here it is 6 light NVML calls per card per round; no PCIe.
+/// Sensor ids and names match LHM's (history and panel layout stay intact). Without NVML the source is Unavailable
+/// and LHM keeps reading NVIDIA (see <see cref="LhmOptions.SkipNvidiaGpu"/>).
+/// nvml.dll is only loaded from System32 by full path.
 /// </summary>
 public sealed class NvmlSource : ISensorSource
 {
@@ -103,7 +103,7 @@ public sealed class NvmlSource : ISensorSource
             Status = SourceStatus.Full;
             StatusDetail = null;
         }
-#pragma warning disable CA1031 // Sürücü hatası uygulamayı çökertmemeli; LHM yedek olarak okur.
+#pragma warning disable CA1031 // A driver error must not crash the app; LHM reads as a fallback.
         catch (Exception ex)
 #pragma warning restore CA1031
         {
@@ -171,7 +171,7 @@ public sealed class NvmlSource : ISensorSource
     public void Dispose() => Close();
 }
 
-/// <summary>nvml.dll'e işlev işaretçileriyle erişim (yalnızca System32'den). Çağrılar bellek ayırmaz.</summary>
+/// <summary>Access to nvml.dll through function pointers (System32 only). Calls do not allocate.</summary>
 [SupportedOSPlatform("windows")]
 internal sealed unsafe class NvmlNative : INvml
 {

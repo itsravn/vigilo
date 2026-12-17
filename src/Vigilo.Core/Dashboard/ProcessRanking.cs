@@ -1,19 +1,19 @@
 namespace Vigilo.Core.Dashboard;
 
-/// <summary>Bir işlemin anlık görüntüsü: toplam CPU zamanı ve çalışma kümesi.</summary>
+/// <summary>A snapshot of a process: total CPU time and working set.</summary>
 public readonly record struct ProcessSnapshot(int Id, string Name, TimeSpan CpuTime, long WorkingSetBytes);
 
 /// <summary>
-/// İki anlık görüntü arasındaki CPU zamanı farkından "en çok kaynak kullanan işlemler" listesini çıkarır.
-/// Yalnızca tanı kopyalanırken çalışır, örnekleme döngüsünde değil.
+/// Builds the "top resource-using processes" list from the CPU time difference between two snapshots.
+/// Runs only while copying diagnostics, never in the sampling loop.
 /// </summary>
 public static class ProcessRanking
 {
-    /// <param name="before">İlk görüntü.</param>
-    /// <param name="after">İkinci görüntü; ilkinde olmayan işlemler atlanır.</param>
-    /// <param name="elapsed">İki görüntü arası süre.</param>
-    /// <param name="processorCount">Mantıksal çekirdek sayısı; yüzde tüm makineye göredir.</param>
-    /// <param name="count">Listede kaç işlem olacağı.</param>
+    /// <param name="before">First snapshot.</param>
+    /// <param name="after">Second snapshot; processes missing from the first are skipped.</param>
+    /// <param name="elapsed">Time between the two snapshots.</param>
+    /// <param name="processorCount">Logical core count; the percentage is relative to the whole machine.</param>
+    /// <param name="count">How many processes the list holds.</param>
     public static IReadOnlyList<ProcessUsage> Top(
         IReadOnlyList<ProcessSnapshot> before,
         IReadOnlyList<ProcessSnapshot> after,
@@ -35,7 +35,7 @@ public static class ProcessRanking
         var rows = new List<(ProcessUsage Usage, long WorkingSet)>();
         foreach (var p in after)
         {
-            // PID 0 = "Idle": boşta geçen süredir, kullanım değildir.
+            // PID 0 = "Idle": time spent idle, not usage.
             if (p.Id == 0 || !start.TryGetValue(p.Id, out var first) || !string.Equals(first.Name, p.Name, StringComparison.Ordinal))
             {
                 continue;

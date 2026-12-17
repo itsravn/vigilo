@@ -93,7 +93,7 @@ internal sealed class FakeSensor(FakeHardware hardware, string name, SensorType 
     public SensorType SensorType => sensorType;
     public float? Value { get; set; }
     public IEnumerable<SensorValue> Values => [];
-    public TimeSpan ValuesTimeWindow { get; set; } = TimeSpan.FromDays(1); // LHM varsayılanı
+    public TimeSpan ValuesTimeWindow { get; set; } = TimeSpan.FromDays(1); // LHM default
 
     public void Accept(IVisitor visitor) { }
     public void ClearValues() { }

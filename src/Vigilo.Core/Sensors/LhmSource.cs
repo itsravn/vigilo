@@ -5,10 +5,10 @@ using Vigilo.Core.Platform;
 
 namespace Vigilo.Core.Sensors;
 
-/// <summary>LhmSource'un hangi donanım türlerini açacağı. Yalnızca gerekenler açılır.</summary>
+/// <summary>Which hardware types LhmSource enables. Only the ones needed are enabled.</summary>
 public sealed record LhmOptions
 {
-    /// <summary>Hızlı kademe (2 sn) için varsayılan: CPU, GPU, RAM.</summary>
+    /// <summary>Default for the fast tier (2 s): CPU, GPU, RAM.</summary>
     public static LhmOptions FastTier { get; } = new() { Cpu = true, Gpu = true, Memory = true };
 
     public bool Cpu { get; init; }
@@ -18,22 +18,22 @@ public sealed record LhmOptions
     public bool Motherboard { get; init; }
 
     /// <summary>
-    /// Tanı deneyi (--no-nvml): LHM'nin NVIDIA NVML bağlantısını açılıştan sonra kapatır. NVML her turda güç ve
-    /// PCIe trafiği okur; PCIe trafiği NVIDIA belgesine göre 20 ms'lik örnekleme yapar. Kapalıyken GPU gücü ve
-    /// PCIe değerleri okunmaz; GPU sıcaklığı, yükü ve belleği NVAPI ile okunmaya devam eder.
+    /// Diagnostic experiment (--no-nvml): turns off LHM's NVIDIA NVML connection after opening. NVML reads power and PCIe
+    /// traffic on every round; per NVIDIA's documentation PCIe traffic samples for 20 ms. While off, GPU power and PCIe
+    /// values are not read; GPU temperature, load and memory are still read through NVAPI.
     /// </summary>
     public bool DisableNvml { get; init; }
 
     /// <summary>
-    /// Açılışta true dönerse NVIDIA kartları LHM'de hiç okunmaz (sensörleri listelenmez, güncellenmez); onları
-    /// <see cref="NvmlSource"/> okur. NvmlSource, örnekleyicide LHM'den önce açılmalıdır.
+    /// If this returns true at open, NVIDIA cards are not read by LHM at all (their sensors are neither listed nor updated);
+    /// <see cref="NvmlSource"/> reads them. NvmlSource must be opened before LHM in the sampler.
     /// </summary>
     public Func<bool>? SkipNvidiaGpu { get; init; }
 }
 
 /// <summary>
-/// LibreHardwareMonitorLib tabanlı kaynak. Düşük seviye erişim yalnızca PawnIO üzerindendir;
-/// PawnIO yoksa sınırlı modda çalışır (CPU sıcaklığı gibi sensörler okunamaz, uygulama çökmez).
+/// Source based on LibreHardwareMonitorLib. Low-level access goes only through PawnIO;
+/// without PawnIO it runs in limited mode (sensors such as CPU temperature cannot be read, the app does not crash).
 /// </summary>
 [SupportedOSPlatform("windows")]
 public sealed class LhmSource : ISensorSource
@@ -86,7 +86,7 @@ public sealed class LhmSource : ISensorSource
         {
             _host.Open();
         }
-#pragma warning disable CA1031 // Sürücü/donanım hatası hiçbir koşulda uygulamayı çökertmemeli.
+#pragma warning disable CA1031 // A driver/hardware error must never crash the app.
         catch (Exception ex)
 #pragma warning restore CA1031
         {
@@ -117,16 +117,16 @@ public sealed class LhmSource : ISensorSource
         {
             _infos[i] = Describe(_sensors[i]);
 
-            // LHM varsayılan olarak her sensörün 24 saatlik değer geçmişini bellekte tutar
-            // (sensör başına ~260 KB). Geçmişi RingBuffer ve SQLite tuttuğu için kapatıyoruz.
+            // By default LHM keeps a 24-hour value history for every sensor in memory
+            // (~260 KB per sensor). RingBuffer and SQLite keep the history, so we turn it off.
             _sensors[i].ValuesTimeWindow = TimeSpan.Zero;
         }
 
-        // Atlanacak donanım ısıtma turundan önce belirlenir; yoksa sınırlı modda pahalı CPU turu bir kez çalışır.
+        // Hardware to skip is decided before the warm-up round; otherwise the expensive CPU round runs once in limited mode.
         MarkSkipped(limited: !pawnIo || !elevated);
 
-        // İlk okuma: bazı sensörler (ör. LHM bazı GPU değerleri) ancak ilk Update'ten sonra listelenir,
-        // ama sensör listesini Open'da sabitliyoruz. Değerleri ısıtmak için bir kez Update çağırıyoruz.
+        // First read: some sensors (e.g. some LHM GPU values) are only listed after the first Update,
+        // but we fix the sensor list in Open. We call Update once to warm up the values.
         UpdateAll();
 
         if (!pawnIo || !elevated)
@@ -147,11 +147,11 @@ public sealed class LhmSource : ISensorSource
     }
 
     /// <summary>
-    /// Sınırlı modda (PawnIO yok) LHM'nin CPU okuması yalnızca yük verir. Sıcaklık ve saat değerleri
-    /// boş ya da 0 gelir. Buna karşın her turda her çekirdek için iş parçacığını o çekirdeğe taşır ve
-    /// çekirdek başına 1 ms uyur; öz testte tek tur 359 ms sürdü. CPU yükü zaten PDH'den okunduğu
-    /// için bu modda CPU donanımı hiç güncellenmez, sensörleri "okunamadı" olarak bildirilir.
-    /// Varsayım: CPU yükünü PdhSource sağlar (DashboardLayout önce pdh/cpu/load'u seçer).
+    /// In limited mode (no PawnIO) LHM's CPU read only provides load. Temperature and clock values are empty or 0.
+    /// Yet on every round it moves the thread to each core in turn and sleeps 1 ms per core; in the self-test a single
+    /// round took 359 ms. CPU load is already read from PDH, so in this mode the CPU hardware is never updated and its
+    /// sensors are reported as unreadable.
+    /// Assumption: PdhSource provides CPU load (DashboardLayout picks pdh/cpu/load first).
     /// </summary>
     private void MarkSkipped(bool limited)
     {
@@ -214,7 +214,7 @@ public sealed class LhmSource : ISensorSource
         {
             _host.Close();
         }
-#pragma warning disable CA1031 // Kapanışta sürücü hatası yutulur.
+#pragma warning disable CA1031 // Driver errors on shutdown are swallowed.
         catch (Exception)
 #pragma warning restore CA1031
         {
@@ -232,8 +232,8 @@ public sealed class LhmSource : ISensorSource
     public void Dispose() => Close();
 
     /// <summary>
-    /// Her donanımın son sıfırlamadan beri en uzun Update süresi, yavaştan hızlıya (öz test tanısı:
-    /// örnekleme turunu hangi donanımın uzattığını gösterir). UI'dan çağrılır; bellek ayırır, sıcak yolda değildir.
+    /// Longest Update time of each hardware item since the last reset, slowest first (self-test diagnostics: shows which
+    /// hardware makes the sampling round longer). Called from the UI; allocates, not on the hot path.
     /// </summary>
     public IReadOnlyList<(string Name, TimeSpan Max, long MaxCycles)> UpdateTimings()
     {
@@ -256,7 +256,7 @@ public sealed class LhmSource : ISensorSource
         return list;
     }
 
-    /// <summary>Örnekleme iş parçacığıyla eşzamanlı çalışabilir; en kötü ihtimalle sıfırlama anındaki tek bir tur sayılır (yalnızca tanı).</summary>
+    /// <summary>Can run concurrently with the sampling thread; at worst a single round at reset time is counted (diagnostics only).</summary>
     public void ResetUpdateTimings()
     {
         Array.Clear(_updateMaxTicks);
@@ -282,7 +282,7 @@ public sealed class LhmSource : ISensorSource
             {
                 order[i].Update();
             }
-#pragma warning disable CA1031 // Tek bir donanımın hatası diğerlerini durdurmamalı.
+#pragma warning disable CA1031 // An error in one hardware item must not stop the others.
             catch (Exception)
 #pragma warning restore CA1031
             {
@@ -331,7 +331,7 @@ public sealed class LhmSource : ISensorSource
         {
             return probe();
         }
-#pragma warning disable CA1031 // Algılama hatası "yok" sayılır.
+#pragma warning disable CA1031 // A detection error counts as "not present".
         catch (Exception)
 #pragma warning restore CA1031
         {
@@ -340,7 +340,7 @@ public sealed class LhmSource : ISensorSource
     }
 }
 
-/// <summary>LHM Computer nesnesinin test edilebilir sınırı.</summary>
+/// <summary>Testable boundary of the LHM Computer object.</summary>
 internal interface ILhmHost
 {
     IList<IHardware> Hardware { get; }
@@ -378,7 +378,7 @@ internal sealed class ComputerHost(LhmOptions options) : ILhmHost
         }
     }
 
-    /// <summary>NvidiaML LHM içinde internal; sürüm Directory.Packages.props'ta sabit. Bulunamazsa hiçbir şey yapmaz.</summary>
+    /// <summary>NvidiaML is internal in LHM; the version is pinned in Directory.Packages.props. Does nothing if not found.</summary>
     private static void CloseNvml()
     {
         var type = typeof(Computer).Assembly.GetType("LibreHardwareMonitor.Interop.NvidiaML");
@@ -387,7 +387,7 @@ internal sealed class ComputerHost(LhmOptions options) : ILhmHost
         {
             close?.Invoke(null, null);
         }
-#pragma warning disable CA1031 // Tanı deneyi; başarısız olursa NVML açık kalır.
+#pragma warning disable CA1031 // Diagnostic experiment; if it fails, NVML stays on.
         catch (Exception)
 #pragma warning restore CA1031
         {

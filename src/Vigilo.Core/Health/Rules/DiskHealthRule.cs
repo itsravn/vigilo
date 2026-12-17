@@ -4,16 +4,17 @@ using Vigilo.Core.Dashboard;
 namespace Vigilo.Core.Health.Rules;
 
 /// <summary>
-/// Disk sağlığı (yavaş kademe, 10 dk'da bir okunan değerlerle). Eşikler belli bir PC'ye göre değil: diskin kendi
-/// bildirdiği değerler önceliklidir, sabitler yalnızca yedek.
-/// - Aşınma: üreticinin ömür tüketimi tahmini %70, %90 ve %100'ü geçince uyarı (100'de kritik). Yalnızca geçilen en
-///   yüksek eşik açılır; aynı anda birden çok bildirim çıkmaz, daha düşük eşiklerin durumu değişmez.
-/// - Yedek alan: diskin bildirdiği kritik eşiğin altına inince kritik. Eşik bildirilmiyorsa (veya 0 geliyorsa: LHM
-///   okuyamadığı değeri 0 verir, ör. USB köprüleri) kontrol yapılmaz; yanlış kritik alarm vermektense susar.
-/// - Sıcaklık: art arda 3 okumada (≈ 20 dk) eşik ve üstündeyse uyarı; eşiğin 5 °C altına inince kapanır, arası durum
-///   değiştirmez. Eşik diskin kendi uyarı sıcaklığıdır (NVMe); yoksa SSD için 70 °C, HDD için 55 °C. Okumalar arasında
-///   15 dk'dan uzun boşluk (uyku, duraklatma) sayacı sıfırlar. 0 ve 120 °C üstü anlamsız sayılır.
-/// Diskler LHM sürücü numarasıyla anahtarlanır; disk eklenip çıkarılınca numara kayabilir (seri no sensör olarak gelmez).
+/// Disk health (slow tier, values read every 10 min). Thresholds are not tuned to one PC: values reported by the disk
+/// itself come first, constants are only fallbacks.
+/// - Wear: warns when the vendor's life-used estimate passes 70 %, 90 % and 100 % (critical at 100). Only the highest
+///   threshold passed turns on; no simultaneous notifications, lower thresholds keep their state.
+/// - Spare: critical when it drops below the critical threshold reported by the disk. If no threshold is reported (or it
+///   reads 0: LHM reports unreadable values as 0, e.g. USB bridges) no check is made; silence beats a false critical alarm.
+/// - Temperature: warns when 3 consecutive readings (≈ 20 min) are at or above the threshold; clears 5 °C below the
+///   threshold, and in between the state does not change. The threshold is the disk's own warning temperature (NVMe);
+///   otherwise 70 °C for SSDs and 55 °C for HDDs. A gap of more than 15 min between readings (sleep, pause) resets the
+///   counter. 0 and above 120 °C are treated as invalid.
+/// Disks are keyed by the LHM drive number; the number can shift when disks are added or removed (the serial number does not come through as a sensor).
 /// </summary>
 public sealed class DiskHealthRule : IHealthRule
 {
@@ -50,7 +51,7 @@ public sealed class DiskHealthRule : IHealthRule
         }
     }
 
-    /// <summary>"Model (disk N)": aynı modelden iki disk ayırt edilsin diye sürücü numarası eklenir.</summary>
+    /// <summary>"Model (disk N)": the drive number is added so two disks of the same model can be told apart.</summary>
     private static string Label(DiskSnapshot d)
     {
         string model = string.IsNullOrEmpty(d.Name) ? "Disk" : d.Name;
@@ -133,7 +134,7 @@ public sealed class DiskHealthRule : IHealthRule
         }
     }
 
-    /// <summary>Diskin kendi uyarı sıcaklığı (makul aralıktaysa); yoksa tür için yedek sabit.</summary>
+    /// <summary>The disk's own warning temperature (if in a sane range); otherwise the fallback constant for its type.</summary>
     public static float HotTemp(DiskSnapshot d) =>
         d.WarningTemperature is >= 40 and <= 100 ? d.WarningTemperature : d.IsHdd ? HddHotTemp : SsdHotTemp;
 

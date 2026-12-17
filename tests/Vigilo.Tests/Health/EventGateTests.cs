@@ -90,7 +90,7 @@ public sealed class EventGateTests
         var first = HealthEngine.Process([Finding(true, "a"), Finding(false, "b")], new Dictionary<string, RuleState>(), T0);
         Assert.Single(first.Events);
         Assert.Equal("a", first.Events[0].RuleKey);
-        Assert.Single(first.States); // "b" hiç açılmadı, durumu yazılmaz
+        Assert.Single(first.States); // "b" never turned on, its state is not written
 
         var states = first.States.ToDictionary(s => s.RuleKey);
         var second = HealthEngine.Process([Finding(true, "a")], states, T0 + 600);

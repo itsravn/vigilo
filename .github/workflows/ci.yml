@@ -30,24 +30,24 @@ jobs:
       - name: Test
         run: dotnet test -c Release --no-build
 
-      - name: WinRing0 izi yok
+      - name: No trace of WinRing0
         shell: pwsh
         run: |
-          # 1) Derleme çıktısında WinRing0 sürücü dosyası (WinRing0*.sys/.dll/.vxd) olmamalı.
-          #    Not: LHM'nin bağımlılığı RAMSPDToolkit-NDD ("No Default Drivers") WinRing0 adını içeren bir
-          #    kod yolu barındırır ama sürücüyü paketlemez; LHM bu kütüphaneyi PawnIO ile kullanır.
+          # 1) The build output must not contain a WinRing0 driver file (WinRing0*.sys/.dll/.vxd).
+          #    Note: LHM's dependency RAMSPDToolkit-NDD ("No Default Drivers") contains a code path that mentions
+          #    WinRing0 but does not ship the driver; LHM uses that library through PawnIO.
           $drivers = Get-ChildItem -Recurse -File -Filter '*WinRing0*' | Where-Object { $_.FullName -notmatch '\\\.git\\' }
-          # 2) Kendi kaynak kodumuz WinRing0'a hiç atıf yapmamalı (bu iş akışı ve dokümanlar hariç).
+          # 2) Our own source code must never reference WinRing0 (except this workflow and the docs).
           $sources = Get-ChildItem -Recurse -File -Include *.cs,*.csproj,*.props,*.targets,*.manifest |
             Where-Object { $_.FullName -notmatch '\\(bin|obj|\.git)\\' } |
             Select-String -Pattern 'WinRing0' -List
           if ($drivers -or $sources) {
-            $drivers | ForEach-Object { Write-Error "Sürücü dosyası: $($_.FullName)" }
-            $sources | ForEach-Object { Write-Error "Kaynakta atıf: $($_.Path)" }
+            $drivers | ForEach-Object { Write-Error "Driver file: $($_.FullName)" }
+            $sources | ForEach-Object { Write-Error "Referenced in source: $($_.Path)" }
             exit 1
           }
 
-  # Kurulum paketinin derlendiğini her PR'da doğrular (yayınlamaz).
+  # Verifies on every PR that the installer builds (does not publish).
   package:
     runs-on: windows-latest
     needs: build-test
