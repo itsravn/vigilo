@@ -9,3 +9,4 @@ publish/
 *.db-shm
 
 artifacts/
+__pycache__/
