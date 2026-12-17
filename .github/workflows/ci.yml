@@ -1,0 +1,77 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build-test:
+    runs-on: windows-latest
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: 1
+      DOTNET_NOLOGO: 1
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Restore
+        run: dotnet restore
+
+      - name: Build
+        run: dotnet build -c Release --no-restore
+
+      - name: Test
+        run: dotnet test -c Release --no-build
+
+      - name: WinRing0 izi yok
+        shell: pwsh
+        run: |
+          # 1) Derleme çıktısında WinRing0 sürücü dosyası (WinRing0*.sys/.dll/.vxd) olmamalı.
+          #    Not: LHM'nin bağımlılığı RAMSPDToolkit-NDD ("No Default Drivers") WinRing0 adını içeren bir
+          #    kod yolu barındırır ama sürücüyü paketlemez; LHM bu kütüphaneyi PawnIO ile kullanır.
+          $drivers = Get-ChildItem -Recurse -File -Filter '*WinRing0*' | Where-Object { $_.FullName -notmatch '\\\.git\\' }
+          # 2) Kendi kaynak kodumuz WinRing0'a hiç atıf yapmamalı (bu iş akışı ve dokümanlar hariç).
+          $sources = Get-ChildItem -Recurse -File -Include *.cs,*.csproj,*.props,*.targets,*.manifest |
+            Where-Object { $_.FullName -notmatch '\\(bin|obj|\.git)\\' } |
+            Select-String -Pattern 'WinRing0' -List
+          if ($drivers -or $sources) {
+            $drivers | ForEach-Object { Write-Error "Sürücü dosyası: $($_.FullName)" }
+            $sources | ForEach-Object { Write-Error "Kaynakta atıf: $($_.Path)" }
+            exit 1
+          }
+
+  # Kurulum paketinin derlendiğini her PR'da doğrular (yayınlamaz).
+  package:
+    runs-on: windows-latest
+    needs: build-test
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: 1
+      DOTNET_NOLOGO: 1
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Inno Setup
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
+
+      - name: Paket
+        shell: pwsh
+        run: ./installer/build.ps1
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vigilo-kurulum
+          path: artifacts/installer/*.exe
+          retention-days: 7

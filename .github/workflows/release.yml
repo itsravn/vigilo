@@ -1,0 +1,61 @@
+name: Release
+
+# "v1.2.3" etiketi itilince kurulum paketi derlenir ve taslak (draft) GitHub Release olarak yüklenir.
+# Taslağı yayınlamak elle yapılır.
+on:
+  push:
+    tags: ['v*.*.*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Sürüm (ör. 1.0.0); yalnızca paket derlenir, Release açılmaz'
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  package:
+    runs-on: windows-latest
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: 1
+      DOTNET_NOLOGO: 1
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Test
+        run: dotnet test -c Release
+
+      - name: Inno Setup
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
+
+      - name: Paket
+        shell: pwsh
+        env:
+          INPUT_VERSION: ${{ github.event.inputs.version }}
+        run: |
+          $v = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME.TrimStart('v') } else { $env:INPUT_VERSION }
+          ./installer/build.ps1 -Version $v
+          "VIGILO_VERSION=$v" >> $env:GITHUB_ENV
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vigilo-${{ env.VIGILO_VERSION }}
+          path: |
+            artifacts/installer/*.exe
+            artifacts/*.zip
+
+      - name: Taslak Release
+        if: github.ref_type == 'tag'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create $env:GITHUB_REF_NAME --draft --title "Vigilo $env:VIGILO_VERSION" --generate-notes `
+            (Get-ChildItem artifacts/installer/*.exe).FullName (Get-ChildItem artifacts/*.zip).FullName

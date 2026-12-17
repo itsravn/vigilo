@@ -1,0 +1,48 @@
+using Vigilo.Core.Platform;
+
+namespace Vigilo.Tests.Platform;
+
+public sealed class ThreadCpuTests
+{
+    [Fact]
+    public void RecordMax_yalnizca_buyuk_degeri_yazar()
+    {
+        long max = 10;
+        ThreadCpu.RecordMax(ref max, 5);
+        Assert.Equal(10, max);
+        ThreadCpu.RecordMax(ref max, 15);
+        Assert.Equal(15, max);
+    }
+
+    [Fact]
+    public void ToMs_oran_bilinmiyorsa_NaN_doner() =>
+        Assert.True(double.IsNaN(ThreadCpu.ToMs(1_000, 0)));
+
+    [Fact]
+    public void ToMs_donguyu_milisaniyeye_cevirir() =>
+        Assert.Equal(2.5, ThreadCpu.ToMs(5_000_000, 2_000_000));
+
+    [Fact]
+    public void Windows_disinda_dongu_sifir_ve_kalibrasyon_sifir()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return; // Gerçek donanıma bağlı değer test edilmez.
+        }
+
+        Assert.Equal(0, ThreadCpu.Cycles());
+        Assert.Equal(0, ThreadCpu.ProcessCycles());
+        Assert.Equal(0, ThreadCpu.CalibrateCyclesPerMs(rounds: 1, spinMs: 1));
+    }
+
+    [Fact]
+    public void Pencere_dongu_sayacindan_hesaplanir() =>
+        Assert.Equal(10.0, ThreadCpu.WindowMs(cycles: 3_000_000_000 + 30_000_000, lastCycles: 3_000_000_000, cyclesPerMs: 3_000_000, fallbackMs: 31.25), 6);
+
+    [Theory]
+    [InlineData(0L, 100L, 3_000_000.0)] // sayaç yok
+    [InlineData(200L, 100L, 0.0)] // oran yok
+    [InlineData(100L, 200L, 3_000_000.0)] // geri gitti
+    public void Sayac_kullanilamazsa_surec_zamanina_duser(long cycles, long last, double perMs) =>
+        Assert.Equal(15.625, ThreadCpu.WindowMs(cycles, last, perMs, 15.625));
+}

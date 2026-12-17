@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <OutputType>Exe</OutputType>
+    <!-- Test isimleri Türkçe ve alt çizgili; CA1707 burada anlamsız. CA1416: Windows kaynakları sahte LHM nesneleriyle her platformda test edilir. -->
+    <NoWarn>$(NoWarn);CA1707;CA1416</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+    <Using Include="Xunit" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Vigilo.Core\Vigilo.Core.csproj" />
+    <ProjectReference Include="..\..\src\Vigilo.Storage\Vigilo.Storage.csproj" />
+  </ItemGroup>
+</Project>

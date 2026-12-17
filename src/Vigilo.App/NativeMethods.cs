@@ -1,0 +1,240 @@
+using System.Runtime.InteropServices;
+
+namespace Vigilo.App;
+
+internal static partial class NativeMethods
+{
+    // SHQueryUserNotificationState: tam ekran oyun / sunum algılama. WMI veya süreç taraması gerektirmez.
+    public const int QunsBusy = 2;
+    public const int QunsRunningD3DFullScreen = 3;
+    public const int QunsPresentationMode = 4;
+
+    public const int SmCxSmIcon = 49;
+
+    public const int DwmwaWindowCornerPreference = 33;
+    public const int DwmwcpRound = 2;
+
+    [LibraryImport("shell32.dll")]
+    public static partial int SHQueryUserNotificationState(out int state);
+
+    [LibraryImport("user32.dll")]
+    public static partial int GetSystemMetrics(int index);
+
+    [LibraryImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool DestroyIcon(nint icon);
+
+    [LibraryImport("dwmapi.dll")]
+    public static partial int DwmSetWindowAttribute(nint hwnd, int attribute, ref int value, int size);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct LastInputInfo
+    {
+        public uint CbSize;
+        public uint DwTime;
+    }
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool GetLastInputInfo(ref LastInputInfo info);
+
+    /// <summary>Son klavye/fare girdisinden beri geçen süre (sn). Okunamazsa 0 (kullanıcı başında sayılır).</summary>
+    public static double UserIdleSeconds()
+    {
+        var info = new LastInputInfo { CbSize = (uint)Marshal.SizeOf<LastInputInfo>() };
+        if (!GetLastInputInfo(ref info))
+        {
+            return 0;
+        }
+
+        // Her ikisi de milisaniyelik tick; uint farkı 49,7 günlük taşmada da doğru kalır.
+        uint elapsed = unchecked((uint)Environment.TickCount - info.DwTime);
+        return elapsed / 1000.0;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct XInputState
+    {
+        public uint PacketNumber;
+        public ushort Buttons;
+        public byte LeftTrigger;
+        public byte RightTrigger;
+        public short ThumbLX;
+        public short ThumbLY;
+        public short ThumbRX;
+        public short ThumbRY;
+    }
+
+    [LibraryImport("xinput1_4.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static partial uint XInputGetState(uint userIndex, out XInputState state);
+
+    private static readonly uint[] s_lastPackets = new uint[4];
+
+    /// <summary>
+    /// Son çağrıdan beri herhangi bir kumandada girdi oldu mu (XInput paket numarası değişti mi). Bağlı kumanda
+    /// yoksa veya XInput yoksa false. Yalnızca UI iş parçacığından, sağlık değerlendirmesinde çağrılır.
+    /// </summary>
+    public static bool GamepadUsedSinceLastCheck()
+    {
+        bool used = false;
+        try
+        {
+            for (uint i = 0; i < 4; i++)
+            {
+                if (XInputGetState(i, out var state) != 0)
+                {
+                    continue; // bağlı değil
+                }
+
+                used |= s_lastPackets[i] != 0 && state.PacketNumber != s_lastPackets[i];
+                s_lastPackets[i] = state.PacketNumber;
+            }
+        }
+        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException)
+        {
+            return false;
+        }
+
+        return used;
+    }
+
+    public const uint GrGdiObjects = 0;
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct IoCounters
+    {
+        public ulong ReadOperationCount;
+        public ulong WriteOperationCount;
+        public ulong OtherOperationCount;
+        public ulong ReadTransferCount;
+        public ulong WriteTransferCount;
+        public ulong OtherTransferCount;
+    }
+
+    [LibraryImport("kernel32.dll")]
+    public static partial nint GetCurrentProcess();
+
+    [LibraryImport("user32.dll")]
+    public static partial uint GetGuiResources(nint process, uint flags);
+
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool GetProcessIoCounters(nint process, out IoCounters counters);
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct ProcessMemoryCountersEx2
+    {
+        public uint Cb;
+        public uint PageFaultCount;
+        public nuint PeakWorkingSetSize;
+        public nuint WorkingSetSize;
+        public nuint QuotaPeakPagedPoolUsage;
+        public nuint QuotaPagedPoolUsage;
+        public nuint QuotaPeakNonPagedPoolUsage;
+        public nuint QuotaNonPagedPoolUsage;
+        public nuint PagefileUsage;
+        public nuint PeakPagefileUsage;
+        public nuint PrivateUsage;
+        public nuint PrivateWorkingSetSize;
+        public ulong SharedCommitUsage;
+    }
+
+    [LibraryImport("psapi.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool GetProcessMemoryInfo(nint process, ref ProcessMemoryCountersEx2 counters, uint size);
+
+    /// <summary>
+    /// Özel çalışma kümesi (MB): Görev Yöneticisi'nin "Bellek" sütunu. Windows 10 1809 öncesinde veya hata
+    /// durumunda NaN.
+    /// </summary>
+    public static double PrivateWorkingSetMb()
+    {
+        var counters = new ProcessMemoryCountersEx2 { Cb = (uint)Marshal.SizeOf<ProcessMemoryCountersEx2>() };
+        return GetProcessMemoryInfo(GetCurrentProcess(), ref counters, counters.Cb) && counters.PrivateWorkingSetSize > 0
+            ? counters.PrivateWorkingSetSize / 1024.0 / 1024.0
+            : double.NaN;
+    }
+
+    /// <summary>Sürecin şimdiye kadar yazdığı bayt (mantıksal G/Ç yazması); okunamazsa null.</summary>
+    public static ulong? WrittenBytes() =>
+        GetProcessIoCounters(GetCurrentProcess(), out var c) ? c.WriteTransferCount : null;
+
+    public static int GdiObjects() => (int)GetGuiResources(GetCurrentProcess(), GrGdiObjects);
+
+    /// <summary>Tam ekran bir uygulama (oyun, sunum) ön plandaysa true.</summary>
+    public static bool IsFullScreenAppRunning()
+    {
+        try
+        {
+            return SHQueryUserNotificationState(out int state) == 0
+                && state is QunsBusy or QunsRunningD3DFullScreen or QunsPresentationMode;
+        }
+        catch (EntryPointNotFoundException)
+        {
+            return false;
+        }
+    }
+
+    private const uint ProcessQueryLimitedInformation = 0x1000;
+
+    [LibraryImport("user32.dll")]
+    private static partial nint GetForegroundWindow();
+
+    [LibraryImport("user32.dll")]
+    private static partial uint GetWindowThreadProcessId(nint hwnd, out uint processId);
+
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    private static partial nint OpenProcess(uint access, [MarshalAs(UnmanagedType.Bool)] bool inherit, uint processId);
+
+    [LibraryImport("kernel32.dll", EntryPoint = "QueryFullProcessImageNameW", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static unsafe partial bool QueryFullProcessImageName(nint process, uint flags, char* buffer, ref uint size);
+
+    [LibraryImport("kernel32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool CloseHandle(nint handle);
+
+    /// <summary>
+    /// Ön plandaki pencerenin süreç dosya adı (ör. "game.exe"); yalnızca oyun oturumu başında bir kez çağrılır.
+    /// Tam yol, kullanıcı adı içerebileceği için tutulmaz. Okunamazsa null (korumalı süreç, masaüstü).
+    /// </summary>
+    public static unsafe string? ForegroundProcessName()
+    {
+        try
+        {
+            nint hwnd = GetForegroundWindow();
+            if (hwnd == 0 || GetWindowThreadProcessId(hwnd, out uint pid) == 0 || pid == 0)
+            {
+                return null;
+            }
+
+            nint process = OpenProcess(ProcessQueryLimitedInformation, false, pid);
+            if (process == 0)
+            {
+                return null;
+            }
+
+            try
+            {
+                char* buffer = stackalloc char[1024];
+                uint size = 1024;
+                if (!QueryFullProcessImageName(process, 0, buffer, ref size) || size == 0)
+                {
+                    return null;
+                }
+
+                string name = System.IO.Path.GetFileName(new string(buffer, 0, (int)size));
+                return name.Length == 0 ? null : name;
+            }
+            finally
+            {
+                CloseHandle(process);
+            }
+        }
+        catch (EntryPointNotFoundException)
+        {
+            return null;
+        }
+    }
+}

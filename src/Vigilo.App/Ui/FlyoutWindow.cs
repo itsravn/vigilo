@@ -1,0 +1,584 @@
+using System.Diagnostics;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Shapes;
+using System.Windows.Threading;
+using Vigilo.Core.Dashboard;
+using Vigilo.Core.Sampling;
+using Vigilo.Core.SelfTest;
+
+namespace Vigilo.App.Ui;
+
+/// <summary>
+/// Tepsi simgesinin üstünde açılan panel (onaylı tasarım: 360 px, 2×3 kart, son 10 dk grafikleri).
+/// XAML yerine kodla kurulur; her açılışta yeniden oluşturulur ve kapanınca tamamen bırakılır,
+/// böylece panel kapalıyken UI ağacı bellekte durmaz. Yenileme zamanlayıcısı yalnızca açıkken çalışır.
+/// </summary>
+internal sealed class FlyoutWindow : Window
+{
+    private const double PanelWidth = 360;
+    private const double ScreenMargin = 12;
+    private static readonly TimeSpan Refresh = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan CopiedFor = TimeSpan.FromSeconds(2);
+
+    private readonly IPanelHost _host;
+    private readonly Theme _theme;
+    private readonly Stopwatch _openClock;
+    private readonly DispatcherTimer _timer;
+    private readonly DispatcherTimer _copiedTimer;
+    private readonly CardView[] _cards = new CardView[6];
+    private readonly long[] _historyTimes;
+    private readonly float[] _historyValues;
+
+    private readonly Ellipse _statusDot = new() { Width = 7, Height = 7, VerticalAlignment = VerticalAlignment.Center };
+    private readonly TextBlock _statusText = new();
+    private readonly ContentControl _windowLabel = new() { VerticalAlignment = VerticalAlignment.Center };
+    private readonly Button _copyButton;
+    private readonly Button _pauseButton;
+    private readonly Button _historyButton;
+    private readonly Button _settingsButton;
+    private HistoryView? _history;
+    private SettingsView? _settings;
+    private UIElement? _live;
+    private StackPanel? _root;
+    private readonly TextBlock _selfUsage = new();
+    private readonly TextBlock _accessText = new();
+
+    private TimeSpan _lastCpu;
+    private long _lastCpuStamp;
+    private readonly FrameworkElement _pauseIcon;
+    private readonly FrameworkElement _playIcon;
+    private bool? _shownPaused;
+    private bool _copying;
+    private bool _closing;
+    private readonly bool _prewarm;
+
+    /// <param name="closeOnDeactivate">Öz testte false: panel odak kaybında kapanmaz, test kapatır.</param>
+    /// <param name="rendered">İlk kare çizildiğinde açılış süresiyle (ms) çağrılır.</param>
+    /// <param name="prewarm">
+    /// Isıtma: pencere ekran dışında, etkinleştirilmeden bir kez çizilir. Kod derlenmiş, yazı tipi ve
+    /// çizim altyapısı yüklenmiş olur; kullanıcının ilk tıklaması soğuk açılış olmaz.
+    /// </param>
+    public FlyoutWindow(IPanelHost host, Theme theme, Stopwatch openClock, bool closeOnDeactivate = true, Action<PanelOpenPhases>? rendered = null, bool prewarm = false)
+    {
+        _prewarm = prewarm;
+        _host = host;
+        _theme = theme;
+        _openClock = openClock;
+        _historyTimes = new long[host.Ring.Capacity];
+        _historyValues = new float[host.Ring.Capacity];
+
+        Title = "Vigilo";
+        WindowStyle = WindowStyle.None;
+        ResizeMode = ResizeMode.NoResize;
+        ShowInTaskbar = false;
+        Topmost = !prewarm;
+        ShowActivated = !prewarm;
+        Width = PanelWidth;
+        SizeToContent = SizeToContent.Height;
+        WindowStartupLocation = WindowStartupLocation.Manual;
+        Background = theme.Panel;
+        BorderBrush = theme.Stroke;
+        BorderThickness = new Thickness(1);
+        FontFamily = new FontFamily("Segoe UI Variable Text, Segoe UI");
+        Foreground = theme.Text;
+        UseLayoutRounding = true;
+        SnapsToDevicePixels = true;
+
+        _copyButton = IconButton(Icons.Copy, "Tanı verisini kopyala");
+        _copyButton.Click += (_, _) => Copy();
+        _pauseIcon = Icons.Create(Icons.Pause, theme.Text, 16);
+        _playIcon = Icons.Create(Icons.Play, theme.Text, 16);
+        _pauseButton = IconButton(Icons.Pause, "Duraklat");
+        _pauseButton.Click += (_, _) =>
+        {
+            _host.TogglePause();
+            UpdateHeader();
+        };
+
+        _historyButton = IconButton(Icons.History, "Geçmiş");
+        _historyButton.Click += (_, _) => ShowView(_view == PanelView.History ? PanelView.Live : PanelView.History);
+        _settingsButton = IconButton(Icons.Gear, "Ayarlar");
+        _settingsButton.Click += (_, _) => ShowView(_view == PanelView.Settings ? PanelView.Live : PanelView.Settings);
+
+        Content = BuildContent();
+        SizeChanged += (_, e) =>
+        {
+            // Geçmiş görünümüne geçişte yükseklik değişir; panel tepsinin üstünde kalsın.
+            if (!_prewarm && e.HeightChanged && IsLoaded)
+            {
+                PlaceAboveTray(e.NewSize.Height);
+            }
+        };
+
+        _timer = new DispatcherTimer(DispatcherPriority.Background) { Interval = Refresh };
+        _timer.Tick += (_, _) => UpdateAll();
+        _copiedTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = CopiedFor };
+        _copiedTimer.Tick += (_, _) =>
+        {
+            _copiedTimer.Stop();
+            ResetCopyLabel();
+        };
+
+        _lastCpu = Environment.CpuUsage.TotalTime;
+        _lastCpuStamp = Stopwatch.GetTimestamp();
+        UpdateAll();
+
+        SourceInitialized += (_, _) => RoundCorners();
+        double builtMs = openClock.Elapsed.TotalMilliseconds;
+        double loadedMs = double.NaN;
+        Loaded += (_, _) =>
+        {
+            loadedMs = _openClock.Elapsed.TotalMilliseconds;
+            if (_prewarm)
+            {
+                return;
+            }
+
+            // Show öncesi ölçülen yükseklik yazı tipi yüklemesiyle birkaç piksel değişebilir; gerçek boyutla düzelt.
+            PlaceAboveTray(ActualHeight);
+            Activate();
+        };
+        ContentRendered += (_, _) =>
+        {
+            double ms = _openClock.Elapsed.TotalMilliseconds;
+            _accessText.ToolTip = "Panel açılış süresi: " + Math.Round(ms).ToString(System.Globalization.CultureInfo.InvariantCulture) + " ms";
+            rendered?.Invoke(new PanelOpenPhases(builtMs, loadedMs, ms));
+        };
+        if (closeOnDeactivate)
+        {
+            Deactivated += (_, _) => CloseOnce();
+        }
+
+        KeyDown += (_, e) =>
+        {
+            if (e.Key == Key.Escape)
+            {
+                CloseOnce();
+            }
+        };
+    }
+
+    /// <summary>Esc ve odak kaybı art arda gelebilir; kapanmakta olan pencereye ikinci Close çağrısı istisna fırlatır.</summary>
+    public void CloseOnce()
+    {
+        if (!_closing)
+        {
+            _closing = true;
+            Close();
+        }
+    }
+
+    /// <summary>Alt+F4 dahil her kapanışta işaretlenir; kapanırken gelen Deactivated ikinci Close çağırmaz.</summary>
+    protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
+    {
+        _closing = true;
+        base.OnClosing(e);
+    }
+
+    protected override void OnContentRendered(EventArgs e)
+    {
+        // Zamanlayıcı olaydan önce başlatılır: ContentRendered işleyicisi pencereyi kapatırsa (ısıtma)
+        // OnClosed onu durdurur. Isıtma penceresi zaten hiç yenilenmez.
+        if (!_prewarm && !_closing)
+        {
+            _timer.Start();
+        }
+
+        base.OnContentRendered(e);
+    }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        _timer.Stop();
+        _copiedTimer.Stop();
+        base.OnClosed(e);
+    }
+
+    /// <summary>Kopyalama sonucunu başlıkta 2 sn gösterir ("Kopyalandı" veya "Kopyalanamadı").</summary>
+    public void ShowCopyResult(bool ok)
+    {
+        if (_closing)
+        {
+            return;
+        }
+
+        _windowLabel.Content = ok ? CopiedLabel() : Label("Kopyalanamadı", _theme.Warm, 11);
+        _copyButton.Background = ok ? _theme.CopyActive : Brushes.Transparent;
+        _copiedTimer.Stop();
+        _copiedTimer.Start();
+    }
+
+    private void ResetCopyLabel()
+    {
+        _windowLabel.Content = Label("Son 10 dk", _theme.Sub, 11);
+        _copyButton.Background = Brushes.Transparent;
+    }
+
+    /// <summary>Pencereyi göstermeden önce içeriği ölçüp sağ alta yerleştirir (ilk karede atlama olmaz).</summary>
+    public void PlaceBeforeShow()
+    {
+        var content = (FrameworkElement)Content;
+        content.Measure(new Size(PanelWidth - 2, double.PositiveInfinity));
+        if (_prewarm)
+        {
+            // Hiçbir ekranda görünmesin (Windows'un simge durumundaki pencereler için kullandığı konum).
+            Left = OffscreenPosition;
+            Top = OffscreenPosition;
+            return;
+        }
+
+        PlaceAboveTray(content.DesiredSize.Height + 2);
+    }
+
+    private const double OffscreenPosition = -32000;
+
+    private StackPanel BuildContent()
+    {
+        var root = new StackPanel { Margin = new Thickness(12) };
+
+        // Başlık
+        var header = new DockPanel { LastChildFill = false, Margin = new Thickness(0, 0, 0, 10) };
+        var brand = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        brand.Children.Add(Icons.Create(Icons.Logo, _theme.Accent, 16));
+        brand.Children.Add(new TextBlock { Text = "Vigilo", FontSize = 14, FontWeight = FontWeights.SemiBold, Margin = new Thickness(6, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center });
+        _statusText.FontSize = 11;
+        _statusText.Foreground = _theme.Sub;
+        _statusText.Margin = new Thickness(5, 0, 0, 0);
+        _statusText.VerticalAlignment = VerticalAlignment.Center;
+        brand.Children.Add(_statusDot);
+        brand.Children.Add(_statusText);
+        DockPanel.SetDock(brand, Dock.Left);
+        header.Children.Add(brand);
+
+        var actions = new StackPanel { Orientation = Orientation.Horizontal };
+        _windowLabel.Margin = new Thickness(0, 0, 6, 0);
+        actions.Children.Add(_windowLabel);
+        actions.Children.Add(_historyButton);
+        actions.Children.Add(_settingsButton);
+        actions.Children.Add(_copyButton);
+        actions.Children.Add(_pauseButton);
+        DockPanel.SetDock(actions, Dock.Right);
+        header.Children.Add(actions);
+        root.Children.Add(header);
+        ResetCopyLabel();
+
+        // Kartlar: 2 sütun × 3 satır
+        var grid = new Grid();
+        grid.ColumnDefinitions.Add(new ColumnDefinition());
+        grid.ColumnDefinitions.Add(new ColumnDefinition());
+        for (int r = 0; r < 3; r++)
+        {
+            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        }
+
+        for (int i = 0; i < _cards.Length; i++)
+        {
+            var card = new CardView(_theme);
+            _cards[i] = card;
+            int col = i % 2, row = i / 2;
+            card.Root.Margin = new Thickness(col == 0 ? 0 : 4, row == 0 ? 0 : 4, col == 0 ? 4 : 0, row == 2 ? 0 : 4);
+            Grid.SetColumn(card.Root, col);
+            Grid.SetRow(card.Root, row);
+            grid.Children.Add(card.Root);
+        }
+
+        var live = new StackPanel();
+        live.Children.Add(grid);
+
+        // Alt bilgi
+        var footer = new DockPanel { Margin = new Thickness(2, 10, 2, 0) };
+        _selfUsage.FontSize = 11;
+        _selfUsage.Foreground = _theme.Sub;
+        DockPanel.SetDock(_selfUsage, Dock.Left);
+        var access = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+        access.Children.Add(Icons.Create(Icons.Shield, _host.FullAccess ? _theme.Ok : _theme.Warm, 13));
+        _accessText.Text = _host.AccessShort;
+        _accessText.FontSize = 11;
+        _accessText.Foreground = _theme.Sub;
+        _accessText.Margin = new Thickness(4, 0, 0, 0);
+        access.Children.Add(_accessText);
+        footer.Children.Add(_selfUsage);
+        footer.Children.Add(access);
+        live.Children.Add(footer);
+        _live = live;
+        root.Children.Add(live);
+        _root = root;
+        return root;
+    }
+
+    private enum PanelView
+    {
+        Live,
+        History,
+        Settings,
+    }
+
+    private PanelView _view = PanelView.Live;
+
+    /// <summary>Canlı kartlar, Geçmiş ve Ayarlar arasında geçiş. Canlı yenileme yalnızca canlı görünümde çalışır.</summary>
+    private void ShowView(PanelView view)
+    {
+        if (_root is null || _live is null)
+        {
+            return;
+        }
+
+        _view = view;
+        if (view == PanelView.History && _history is null)
+        {
+            _history = new HistoryView(_theme, _host.DatabasePath, _host.HistoryKeys);
+            _root.Children.Add(_history);
+        }
+
+        if (view == PanelView.Settings && _settings is null)
+        {
+            _settings = new SettingsView(_host, _theme);
+            _root.Children.Add(_settings);
+        }
+
+        _live.Visibility = view == PanelView.Live ? Visibility.Visible : Visibility.Collapsed;
+        if (_history is not null)
+        {
+            _history.Visibility = view == PanelView.History ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        if (_settings is not null)
+        {
+            _settings.Visibility = view == PanelView.Settings ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        _historyButton.Background = view == PanelView.History ? _theme.CopyActive : Brushes.Transparent;
+        _historyButton.ToolTip = view == PanelView.History ? "Canlı görünüme dön" : "Geçmiş";
+        _settingsButton.Background = view == PanelView.Settings ? _theme.CopyActive : Brushes.Transparent;
+        _settingsButton.ToolTip = view == PanelView.Settings ? "Canlı görünüme dön" : "Ayarlar";
+
+        switch (view)
+        {
+            case PanelView.Live:
+                UpdateAll();
+                _timer.Start();
+                break;
+            case PanelView.History:
+                _timer.Stop();
+                _history!.Reload();
+                break;
+            default:
+                _timer.Stop();
+                _settings!.Load();
+                break;
+        }
+    }
+
+    /// <summary>En uzun panel yenileme süresi (Stopwatch tikleri; öz test tanısı). Yalnızca UI iş parçacığı.</summary>
+    public static long MaxRefreshTicks { get; set; }
+
+    private void UpdateAll()
+    {
+        long started = Stopwatch.GetTimestamp();
+        UpdateAllCore();
+        MaxRefreshTicks = Math.Max(MaxRefreshTicks, Stopwatch.GetTimestamp() - started);
+    }
+
+    private void UpdateAllCore()
+    {
+        UpdateHeader();
+        var cards = DashboardCards.Build(_host.Layout, _host.Ring);
+        for (int i = 0; i < _cards.Length && i < cards.Count; i++)
+        {
+            var card = cards[i];
+            int n = card.Series < 0 ? 0 : _host.Ring.CopyHistory(card.Series, _historyTimes, _historyValues);
+            _cards[i].Update(card, _historyValues.AsSpan(0, n));
+        }
+
+        UpdateSelfUsage();
+    }
+
+    private void UpdateHeader()
+    {
+        bool paused = _host.Paused;
+        if (_shownPaused == paused)
+        {
+            return;
+        }
+
+        _shownPaused = paused;
+        _statusDot.Fill = paused ? _theme.Sub : _theme.Live;
+        _statusText.Text = paused ? "Duraklatıldı" : "Canlı";
+        _pauseButton.Content = paused ? _playIcon : _pauseIcon;
+        _pauseButton.ToolTip = paused ? "Devam et" : "Duraklat";
+    }
+
+    private void UpdateSelfUsage()
+    {
+        // Vigilo'nun kendi yükü: süreç CPU zamanı farkı / geçen süre / çekirdek sayısı.
+        var cpu = Environment.CpuUsage.TotalTime;
+        long stamp = Stopwatch.GetTimestamp();
+        double elapsedMs = Stopwatch.GetElapsedTime(_lastCpuStamp, stamp).TotalMilliseconds;
+        double percent = elapsedMs <= 0 ? 0 : (cpu - _lastCpu).TotalMilliseconds / elapsedMs / Environment.ProcessorCount * 100.0;
+        _lastCpu = cpu;
+        _lastCpuStamp = stamp;
+        double ramMb = Environment.WorkingSet / 1024.0 / 1024.0;
+        _selfUsage.Text = "Vigilo: CPU " + TrFormat.Percent(percent, 1) + " · RAM " + TrFormat.Number(ramMb, 0) + " MB";
+    }
+
+    private void Copy()
+    {
+        if (_copying)
+        {
+            return;
+        }
+
+        _copying = true;
+        _host.CopyDiagnostics(ok =>
+        {
+            _copying = false;
+            ShowCopyResult(ok);
+        });
+    }
+
+    private StackPanel CopiedLabel()
+    {
+        var panel = new StackPanel { Orientation = Orientation.Horizontal };
+        panel.Children.Add(Icons.Create(Icons.Check, _theme.Ok, 13));
+        var text = Label("Kopyalandı", _theme.Ok, 11);
+        text.Margin = new Thickness(4, 0, 0, 0);
+        panel.Children.Add(text);
+        return panel;
+    }
+
+    private static TextBlock Label(string text, Brush brush, double size) =>
+        new() { Text = text, Foreground = brush, FontSize = size, VerticalAlignment = VerticalAlignment.Center };
+
+    private Button IconButton(string icon, string tooltip)
+    {
+        var template = new ControlTemplate(typeof(Button));
+        var border = new FrameworkElementFactory(typeof(Border));
+        border.SetValue(Border.CornerRadiusProperty, new CornerRadius(6));
+        border.SetBinding(Border.BackgroundProperty, new System.Windows.Data.Binding(nameof(Background)) { RelativeSource = System.Windows.Data.RelativeSource.TemplatedParent });
+        var presenter = new FrameworkElementFactory(typeof(ContentPresenter));
+        presenter.SetValue(HorizontalAlignmentProperty, HorizontalAlignment.Center);
+        presenter.SetValue(VerticalAlignmentProperty, VerticalAlignment.Center);
+        border.AppendChild(presenter);
+        template.VisualTree = border;
+
+        var button = new Button
+        {
+            Width = 32,
+            Height = 32,
+            Margin = new Thickness(2, 0, 0, 0),
+            Background = Brushes.Transparent,
+            BorderThickness = new Thickness(0),
+            Cursor = Cursors.Hand,
+            ToolTip = tooltip,
+            Template = template,
+            Content = Icons.Create(icon, _theme.Text, 16),
+            Focusable = false,
+        };
+        button.MouseEnter += (_, _) =>
+        {
+            if (!ReferenceEquals(button.Background, _theme.CopyActive))
+            {
+                button.Background = _theme.Card;
+            }
+        };
+        button.MouseLeave += (_, _) =>
+        {
+            if (!ReferenceEquals(button.Background, _theme.CopyActive))
+            {
+                button.Background = Brushes.Transparent;
+            }
+        };
+        return button;
+    }
+
+    /// <summary>
+    /// Birincil monitörün çalışma alanının sağ altına, tepsinin üstüne yerleşir. MVP varsayımı: görev çubuğu
+    /// birincil monitörde ve altta. Üst/yan görev çubuğu ve çoklu monitör sonraki fazda.
+    /// </summary>
+    private void PlaceAboveTray(double height)
+    {
+        var area = SystemParameters.WorkArea;
+        Left = area.Right - PanelWidth - ScreenMargin;
+        Top = area.Bottom - height - ScreenMargin;
+    }
+
+    /// <summary>Windows 11'de yuvarlatılmış köşe; Windows 10'da sessizce yok sayılır.</summary>
+    private void RoundCorners()
+    {
+        nint hwnd = new WindowInteropHelper(this).Handle;
+        int preference = NativeMethods.DwmwcpRound;
+        _ = NativeMethods.DwmSetWindowAttribute(hwnd, NativeMethods.DwmwaWindowCornerPreference, ref preference, sizeof(int));
+    }
+
+    /// <summary>Bir kartın görsel öğeleri. Metinler yalnızca değiştiğinde atanır.</summary>
+    private sealed class CardView
+    {
+        private readonly Theme _theme;
+        private readonly TextBlock _title = new() { FontSize = 12, FontWeight = FontWeights.SemiBold };
+        private readonly TextBlock _corner = new() { FontSize = 11, HorizontalAlignment = HorizontalAlignment.Right };
+        private readonly TextBlock _value = new() { FontSize = 26, FontWeight = FontWeights.SemiBold };
+        private readonly TextBlock _unit = new() { FontSize = 13, Margin = new Thickness(4, 0, 0, 4), VerticalAlignment = VerticalAlignment.Bottom };
+        private readonly TextBlock _sub = new() { FontSize = 11, TextTrimming = TextTrimming.CharacterEllipsis };
+        private readonly Sparkline _spark = new() { Height = 32, Margin = new Thickness(0, 6, 0, 0) };
+
+        public CardView(Theme theme)
+        {
+            _theme = theme;
+            _title.Foreground = theme.Sub;
+            _corner.Foreground = theme.Sub;
+            _unit.Foreground = theme.Sub;
+            _sub.Foreground = theme.Sub;
+
+            var top = new DockPanel();
+            DockPanel.SetDock(_title, Dock.Left);
+            top.Children.Add(_title);
+            top.Children.Add(_corner);
+
+            var value = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 2, 0, 0) };
+            value.Children.Add(_value);
+            value.Children.Add(_unit);
+
+            var stack = new StackPanel();
+            stack.Children.Add(top);
+            stack.Children.Add(value);
+            stack.Children.Add(_sub);
+            stack.Children.Add(_spark);
+
+            Root = new Border
+            {
+                Background = theme.Card,
+                BorderBrush = theme.Stroke,
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(8),
+                Padding = new Thickness(10, 8, 10, 8),
+                Child = stack,
+            };
+        }
+
+        public Border Root { get; }
+
+        public void Update(DashboardCard card, ReadOnlySpan<float> history)
+        {
+            Set(_title, card.Title);
+            Set(_corner, card.Corner);
+            Set(_value, card.Value);
+            Set(_unit, card.Unit);
+            Set(_sub, card.Sub);
+            _value.Foreground = card.Warm ? _theme.Warm : _theme.Text;
+            _spark.SetBrush(card.Warm ? _theme.Warm : _theme.Accent);
+            _spark.SetValues(history, card.SeriesMin, card.SeriesMax);
+        }
+
+        private static void Set(TextBlock block, string text)
+        {
+            if (!string.Equals(block.Text, text, StringComparison.Ordinal))
+            {
+                block.Text = text;
+            }
+        }
+    }
+}

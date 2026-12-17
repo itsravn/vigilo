@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- App: WPF, tepsi, panel, ayarlar. Core ve Storage'a bağlıdır. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>false</SelfContained>
+    <StartupObject>Vigilo.App.Program</StartupObject>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- Logo: tools/logo/make_icon.py üretir (exe, Başlat menüsü, kurulum, Uygulamalar listesi). -->
+    <ApplicationIcon>Assets\vigilo.ico</ApplicationIcon>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!--
+      Bellek ve CPU tepesi için çalışma zamanı ayarları (öz test: RAM ve tek çekirdek tepe bütçesi aşıldı):
+      - Eşzamanlı (arka plan) GC kapalı: ayrı GC iş parçacığı ve onun bellek payı yok; yığın küçük olduğu için duraklama fark edilmez.
+      - Kademeli derleme kapalı: her metot ilk çağrıda bir kez, tam iyileştirilmiş derlenir; çalışırken arka planda yeniden
+        derleme olmaz. Kısa CPU testinde tepe penceresinin 94 ms'sinin 71 ms'si bu yeniden derlemeydi. Bedeli açılışta bir
+        kerelik daha uzun derleme; panel açılışta görünmeden hazırlandığı için ilk tıklamaya yansımaz.
+    -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <TieredCompilation>false</TieredCompilation>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Vigilo.Core\Vigilo.Core.csproj" />
+    <ProjectReference Include="..\Vigilo.Storage\Vigilo.Storage.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="H.NotifyIcon.Wpf" />
+  </ItemGroup>
+</Project>

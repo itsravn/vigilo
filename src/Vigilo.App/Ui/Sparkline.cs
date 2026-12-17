@@ -1,0 +1,124 @@
+using System.Windows;
+using System.Windows.Media;
+
+namespace Vigilo.App.Ui;
+
+/// <summary>
+/// Son 10 dakikanın mini grafiği. Ağır grafik kütüphanesi yerine tek StreamGeometry ile çizilir;
+/// yalnızca panel açıkken ve veri değişince yeniden çizilir.
+/// </summary>
+internal sealed class Sparkline : FrameworkElement
+{
+    private float[] _values = [];
+    private int _count;
+    private float _min;
+    private float _max = 1;
+    private Brush _line = Brushes.SteelBlue;
+    private Brush _fill = Brushes.Transparent;
+    private Pen _pen = new(Brushes.SteelBlue, 1.5);
+
+    public void SetBrush(Brush line)
+    {
+        if (ReferenceEquals(line, _line))
+        {
+            return;
+        }
+
+        _line = line;
+        _pen = new Pen(line, 1.5) { LineJoin = PenLineJoin.Round };
+        _pen.Freeze();
+        var fill = line.Clone();
+        fill.Opacity = 0.16;
+        fill.Freeze();
+        _fill = fill;
+        InvalidateVisual();
+    }
+
+    /// <param name="values">Eskiden yeniye değerler (NaN = boşluk).</param>
+    /// <param name="min">Ölçek alt sınırı; NaN ise 0.</param>
+    /// <param name="max">Ölçek üst sınırı; NaN ise verinin en büyüğü.</param>
+    public void SetValues(ReadOnlySpan<float> values, float min, float max)
+    {
+        if (_values.Length < values.Length)
+        {
+            _values = new float[values.Length];
+        }
+
+        values.CopyTo(_values);
+        _count = values.Length;
+
+        float dataMax = float.NaN;
+        for (int i = 0; i < _count; i++)
+        {
+            if (!float.IsNaN(_values[i]) && (float.IsNaN(dataMax) || _values[i] > dataMax))
+            {
+                dataMax = _values[i];
+            }
+        }
+
+        _min = float.IsNaN(min) ? 0 : min;
+        _max = float.IsNaN(max) ? (float.IsNaN(dataMax) || dataMax <= _min ? _min + 1 : dataMax * 1.1f) : max;
+        if (_max <= _min)
+        {
+            _max = _min + 1;
+        }
+
+        InvalidateVisual();
+    }
+
+    protected override void OnRender(DrawingContext dc)
+    {
+        double w = ActualWidth, h = ActualHeight;
+        if (_count < 2 || w <= 0 || h <= 0)
+        {
+            return;
+        }
+
+        var line = new StreamGeometry();
+        var area = new StreamGeometry();
+        using (var lc = line.Open())
+        using (var ac = area.Open())
+        {
+            bool open = false;
+            double firstX = 0, lastX = 0;
+            for (int i = 0; i < _count; i++)
+            {
+                float v = _values[i];
+                if (float.IsNaN(v))
+                {
+                    continue;
+                }
+
+                double x = i * w / (_count - 1);
+                double norm = Math.Clamp((v - _min) / (_max - _min), 0, 1);
+                var p = new Point(x, h - 1 - (norm * (h - 2)));
+                if (!open)
+                {
+                    lc.BeginFigure(p, false, false);
+                    ac.BeginFigure(new Point(x, h), true, true);
+                    ac.LineTo(p, false, false);
+                    firstX = x;
+                    open = true;
+                }
+                else
+                {
+                    lc.LineTo(p, true, true);
+                    ac.LineTo(p, false, false);
+                }
+
+                lastX = x;
+            }
+
+            if (open)
+            {
+                ac.LineTo(new Point(lastX, h), false, false);
+                ac.LineTo(new Point(firstX, h), false, false);
+            }
+        }
+
+        line.Freeze();
+        area.Freeze();
+        dc.DrawGeometry(_fill, null, area);
+        dc.DrawGeometry(null, _pen, line);
+    }
+}

@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Storage: SQLite, BatchWriter, rollup, saklama. Yalnızca Core'a bağlıdır. -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Data.Sqlite" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Vigilo.Core\Vigilo.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Vigilo.Tests" />
+  </ItemGroup>
+</Project>
