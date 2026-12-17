@@ -7,7 +7,7 @@ namespace Vigilo.Tests.Platform;
 public sealed class AppSettingsTests
 {
     [Fact]
-    public void Dosya_yoksa_varsayilanlar()
+    public void Defaults_when_file_is_missing()
     {
         using var temp = new TempDatabase();
         var settings = AppSettings.Load(Path.Combine(temp.Directory, "yok.json"));
@@ -16,7 +16,7 @@ public sealed class AppSettingsTests
     }
 
     [Fact]
-    public void Kaydedilen_ayar_geri_okunur_ve_enum_metin_olarak_yazilir()
+    public void Saved_setting_is_read_back_and_enum_written_as_text()
     {
         using var temp = new TempDatabase();
         string path = Path.Combine(temp.Directory, "alt", "settings.json");
@@ -44,7 +44,7 @@ public sealed class AppSettingsTests
     }
 
     [Fact]
-    public void Bildirim_ayarlari_varsayilanla_gelir_ve_kaydedilir()
+    public void Notification_settings_default_and_are_saved()
     {
         using var temp = new TempDatabase();
         string path = Path.Combine(temp.Directory, "settings.json");
@@ -57,7 +57,7 @@ public sealed class AppSettingsTests
 
     [Theory]
     [InlineData("{\"Notifications\":null}")]
-    public void Gecersiz_bildirim_ayari_varsayilana_doner(string content)
+    public void Invalid_notification_setting_falls_back_to_default(string content)
     {
         using var temp = new TempDatabase();
         Directory.CreateDirectory(temp.Directory);
@@ -67,7 +67,7 @@ public sealed class AppSettingsTests
     }
 
     [Fact]
-    public void Gecersiz_onem_yalnizca_o_alani_sifirlar()
+    public void Invalid_severity_resets_only_that_field()
     {
         using var temp = new TempDatabase();
         Directory.CreateDirectory(temp.Directory);

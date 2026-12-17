@@ -37,7 +37,7 @@ public sealed class TempDriftTests
         Days(35, 7, minutesPerDay, load, 70f).Concat(Days(7, 0, minutesPerDay, load, recentTemp));
 
     [Fact]
-    public void Ayni_yukte_6_derece_artis_uyari_verir()
+    public void Six_degree_rise_at_same_load_warns()
     {
         var f = Run(Scenario(76f));
         Assert.NotNull(f);
@@ -49,7 +49,7 @@ public sealed class TempDriftTests
     }
 
     [Fact]
-    public void Dort_derece_artis_ara_bolgede_bulgu_uretmez_iki_derece_kapali_bulgu()
+    public void Four_degree_rise_in_middle_zone_gives_no_finding_two_degrees_gives_off()
     {
         Assert.Null(Run(Scenario(74f)));
         var calm = Run(Scenario(72f));
@@ -58,7 +58,7 @@ public sealed class TempDriftTests
     }
 
     [Fact]
-    public void Yeterli_veri_yoksa_kapali_bulgu_uretir_gecmis_yoksa_hic_bulgu_yok()
+    public void Insufficient_data_gives_off_finding_no_history_gives_none()
     {
         // 140 min < 180 in the last 7 days: an off finding comes so a stale on state does not linger.
         var f = Run(Scenario(80f, minutesPerDay: 20));
@@ -68,7 +68,7 @@ public sealed class TempDriftTests
     }
 
     [Fact]
-    public void Acik_kayma_veri_kesilince_kapanir_ve_yeniden_uyarabilir()
+    public void Open_drift_clears_when_data_stops_and_can_warn_again()
     {
         var states = new Dictionary<string, RuleState>();
         long t = Now;
@@ -100,14 +100,14 @@ public sealed class TempDriftTests
     }
 
     [Fact]
-    public void Bostaki_sicaklik_artisi_kayma_sayilmaz()
+    public void Idle_temperature_rise_is_not_drift()
     {
         var idleHot = Days(35, 7, 60, 10f, 40f).Concat(Days(7, 0, 60, 10f, 55f));
         Assert.False(Run(idleHot)!.Active);
     }
 
     [Fact]
-    public void Yuk_gecis_dakikalari_sayilmaz()
+    public void Load_transition_minutes_are_not_counted()
     {
         // The hot minutes of the last 7 days are in a load transition (lowest load in another bucket).
         var minutes = Days(35, 7, 60, 95f, 70f).Concat(Days(7, 0, 60, 95f, 80f, loadMin: 20f));
@@ -123,7 +123,7 @@ public sealed class TempDriftTests
     public void Kova(float load, int bucket) => Assert.Equal(bucket, TempDriftRule.Bucket(load));
 
     [Fact]
-    public void Dakikalik_gecmis_veritabanindan_ciftler_halinde_okunur()
+    public void Minute_history_is_read_from_database_as_pairs()
     {
         using var temp = new TempDatabase();
         using var db = VigiloDatabase.Open(temp.Path);

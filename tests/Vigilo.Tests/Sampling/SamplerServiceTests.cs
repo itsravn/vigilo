@@ -28,7 +28,7 @@ public sealed class SamplerServiceTests
     private static FakeSensorSource Source(SensorInfo[] sensors, params float[][] frames) => new(sensors, frames);
 
     [Fact]
-    public void Open_kaynaklarin_sensorlerini_sirayla_birlestirir_ve_alicilari_hazirlar()
+    public void Open_merges_source_sensors_in_order_and_prepares_sinks()
     {
         var time = ManualTimeProvider.AtUnix(1_000);
         var sink = new CapturingSink();
@@ -47,7 +47,7 @@ public sealed class SamplerServiceTests
     }
 
     [Fact]
-    public void Tick_degerleri_ve_zamani_alicilara_iletir()
+    public void Tick_passes_values_and_time_to_sinks()
     {
         var time = ManualTimeProvider.AtUnix(1_000);
         var sink = new CapturingSink();
@@ -69,7 +69,7 @@ public sealed class SamplerServiceTests
     }
 
     [Fact]
-    public void Yavas_kademe_yalnizca_araligi_dolunca_okunur_ve_updated_buna_gore_isaretlenir()
+    public void Slow_tier_is_read_only_when_due_and_updated_is_marked()
     {
         var time = ManualTimeProvider.AtUnix(0);
         var sink = new CapturingSink();
@@ -93,7 +93,7 @@ public sealed class SamplerServiceTests
     }
 
     [Fact]
-    public void Kullanilamayan_kaynak_NaN_yazar_ve_digerlerini_engellemez()
+    public void Unavailable_source_writes_NaN_and_does_not_block_others()
     {
         var time = ManualTimeProvider.AtUnix(0);
         var sink = new CapturingSink();
@@ -110,7 +110,7 @@ public sealed class SamplerServiceTests
     }
 
     [Fact]
-    public void Duvar_saati_geri_alininca_kaynaklar_okunmaya_devam_eder()
+    public void Sources_keep_being_read_when_wall_clock_goes_back()
     {
         var time = ManualTimeProvider.AtUnix(10_000);
         var sink = new CapturingSink();
@@ -130,7 +130,7 @@ public sealed class SamplerServiceTests
     }
 
     [Fact]
-    public void Istisna_firlatan_kaynak_ve_alici_ornekleyiciyi_durdurmaz()
+    public void Throwing_source_and_sink_do_not_stop_sampler()
     {
         var time = ManualTimeProvider.AtUnix(0);
         var sink = new CapturingSink();
@@ -151,7 +151,7 @@ public sealed class SamplerServiceTests
     }
 
     [Fact]
-    public void Tick_kararli_durumda_bellek_ayirmaz()
+    public void Tick_does_not_allocate_in_steady_state()
     {
         var time = ManualTimeProvider.AtUnix(0);
         var ring = new RingBuffer(300);
@@ -172,7 +172,7 @@ public sealed class SamplerServiceTests
     }
 
     [Fact]
-    public void Start_ve_Stop_is_parcacigini_baslatir_ve_temiz_kapatir()
+    public void Start_and_Stop_start_and_cleanly_end_the_thread()
     {
         var sink = new CapturingSink();
         using var sampler = new SamplerService(
@@ -187,7 +187,7 @@ public sealed class SamplerServiceTests
     }
 
     [Fact]
-    public void Duraklatilinca_ornek_alinmaz_devam_edince_surer()
+    public void No_samples_while_paused_continues_on_resume()
     {
         var sink = new CapturingSink();
         using var sampler = new SamplerService(
@@ -237,7 +237,7 @@ public sealed class SamplerServiceTests
     }
 
     [Fact]
-    public void SourceTimings_kaynak_basina_en_uzun_Poll_suresini_verir_ve_sifirlanir()
+    public void SourceTimings_gives_longest_Poll_per_source_and_resets()
     {
         var time = ManualTimeProvider.AtUnix(1_000);
         var slow = new FakeSensorSource([TestSensors.GpuTemp], [[60f]]) { Name = "YAVAŞ", PollDelay = TimeSpan.FromMilliseconds(40) };

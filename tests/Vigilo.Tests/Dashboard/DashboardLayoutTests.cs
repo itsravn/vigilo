@@ -7,7 +7,7 @@ namespace Vigilo.Tests.Dashboard;
 public sealed class DashboardLayoutTests
 {
     [Fact]
-    public void Tam_katalogda_tum_alanlar_eslenir()
+    public void Full_catalog_maps_every_field()
     {
         var layout = DashboardLayout.Resolve(DashboardCatalog.Full());
 
@@ -33,7 +33,7 @@ public sealed class DashboardLayoutTests
     }
 
     [Fact]
-    public void Harici_GPU_tumlesik_Intele_tercih_edilir()
+    public void Discrete_GPU_is_preferred_over_integrated_Intel()
     {
         var layout = DashboardLayout.Resolve(DashboardCatalog.Full());
         Assert.Equal("NVIDIA GeForce RTX 4070", layout.GpuName);
@@ -41,7 +41,7 @@ public sealed class DashboardLayoutTests
     }
 
     [Fact]
-    public void Yalnizca_tumlesik_GPU_varsa_o_kullanilir()
+    public void Integrated_GPU_is_used_when_it_is_the_only_one()
     {
         var sensors = DashboardCatalog.Full().Where(s => !s.Id.StartsWith("/gpu-nvidia", StringComparison.Ordinal)).ToList();
         var layout = DashboardLayout.Resolve(sensors);
@@ -51,7 +51,7 @@ public sealed class DashboardLayoutTests
     }
 
     [Fact]
-    public void PDH_yoksa_CPU_yuku_LHM_toplamina_duser()
+    public void CPU_load_falls_back_to_LHM_total_without_PDH()
     {
         var sensors = DashboardCatalog.Full().Where(s => !s.Id.StartsWith("pdh/", StringComparison.Ordinal)).ToList();
         var layout = DashboardLayout.Resolve(sensors);
@@ -61,7 +61,7 @@ public sealed class DashboardLayoutTests
     }
 
     [Fact]
-    public void Eski_PDH_ag_kimligi_de_taninir()
+    public void Old_PDH_network_id_is_recognized_too()
     {
         var sensors = new List<SensorInfo>
         {
@@ -71,7 +71,7 @@ public sealed class DashboardLayoutTests
     }
 
     [Fact]
-    public void Intel_CPU_sicakligi_aday_adlardan_bulunur()
+    public void Intel_CPU_temperature_is_found_from_candidate_names()
     {
         var sensors = new List<SensorInfo>
         {
@@ -85,7 +85,7 @@ public sealed class DashboardLayoutTests
     }
 
     [Fact]
-    public void Bos_katalogda_her_alan_eksi_bir()
+    public void Empty_catalog_gives_minus_one_everywhere()
     {
         var layout = DashboardLayout.Resolve([]);
         Assert.Equal(-1, layout.CpuLoad);
@@ -95,7 +95,7 @@ public sealed class DashboardLayoutTests
     }
 
     [Fact]
-    public void APU_ve_harici_NVIDIA_varsa_NVIDIA_secilir()
+    public void APU_and_discrete_NVIDIA_picks_NVIDIA()
     {
         var sensors = new List<SensorInfo>
         {

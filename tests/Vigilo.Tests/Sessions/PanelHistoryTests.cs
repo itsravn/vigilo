@@ -12,7 +12,7 @@ public sealed class PanelHistoryTests
     private const long T0 = 1_767_225_600;
 
     [Fact]
-    public void Kovalar_esit_genislikte_bos_kova_NaN_tepe_korunur()
+    public void Buckets_are_equal_width_empty_is_NaN_peak_is_kept()
     {
         var points = new List<HistoryPoint>
         {
@@ -32,7 +32,7 @@ public sealed class PanelHistoryTests
     }
 
     [Fact]
-    public void Veri_yoksa_tum_kovalar_bos_ve_tepe_NaN()
+    public void All_buckets_empty_and_peak_NaN_without_data()
     {
         var (values, peak) = PanelHistory.Bucket([], T0, T0 + 1000, 4);
         Assert.All(values, v => Assert.True(float.IsNaN(v)));
@@ -40,7 +40,7 @@ public sealed class PanelHistoryTests
     }
 
     [Fact]
-    public void Yukleme_grafik_oturum_ve_olaylari_birlikte_getirir()
+    public void Load_returns_charts_sessions_and_events_together()
     {
         using var temp = new TempDatabase();
         using var db = VigiloDatabase.Open(temp.Path);
@@ -74,7 +74,7 @@ public sealed class PanelHistoryTests
         Assert.Equal(TimeSpan.FromHours(hours), PanelHistory.Span(range));
 
     [Fact]
-    public void Kisa_tarih_turkce_ay_adiyla_yazilir()
+    public void Short_date_uses_Turkish_month_name()
     {
         var istanbul = TimeZoneInfo.CreateCustomTimeZone("TR", TimeSpan.FromHours(3), "TR", "TR");
         // 2026-12-17 18:04 UTC = 21:04 (UTC+3)

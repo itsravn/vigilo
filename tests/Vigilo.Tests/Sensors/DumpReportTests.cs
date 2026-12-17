@@ -13,7 +13,7 @@ public sealed class DumpReportTests
     ];
 
     [Fact]
-    public void Donanim_basliklari_degerler_ve_okunamayan_sensorler_yazilir()
+    public void Hardware_headers_values_and_unreadable_sensors_are_written()
     {
         using var source = new FakeSensorSource(Infos, [[61.25f, 180f, float.NaN]]);
         source.Open();
@@ -42,6 +42,6 @@ public sealed class DumpReportTests
         Assert.Equal(expected, DumpReport.StatusText(status));
 
     [Fact]
-    public void Birimsiz_deger_yalnizca_sayi_olarak_yazilir() =>
+    public void Unitless_value_is_written_as_number_only() =>
         Assert.Equal("1.5", DumpReport.FormatValue(new SensorReading(1.5f), ""));
 }

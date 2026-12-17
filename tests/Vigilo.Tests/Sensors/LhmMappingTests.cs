@@ -26,7 +26,7 @@ public sealed class LhmMappingTests
         Assert.Equal(unit, LhmMapping.UnitOf(LhmMapping.ToSensorKind(lhm)));
 
     [Fact]
-    public void Her_LHM_sensor_turu_bir_SensorKind_degerine_eslenir()
+    public void Every_LHM_sensor_type_maps_to_a_SensorKind()
     {
         foreach (var type in Enum.GetValues<SensorType>())
         {

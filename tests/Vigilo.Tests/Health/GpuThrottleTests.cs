@@ -48,7 +48,7 @@ public sealed class GpuThrottleTests
     }
 
     [Fact]
-    public void Yirmi_saniye_isinarak_yavaslama_olay_uretir()
+    public void Twenty_seconds_of_thermal_throttling_creates_event()
     {
         var f = Run(new GpuThrottleRule(), Input(100, 10, slowTemp: 87f));
         Assert.NotNull(f);
@@ -61,7 +61,7 @@ public sealed class GpuThrottleTests
     }
 
     [Fact]
-    public void Yirmi_saniyeden_kisa_yavaslama_sayilmaz()
+    public void Throttling_shorter_than_twenty_seconds_is_not_counted()
     {
         var f = Run(new GpuThrottleRule(), Input(100, 9, slowTemp: 87f));
         Assert.NotNull(f);
@@ -69,11 +69,11 @@ public sealed class GpuThrottleTests
     }
 
     [Fact]
-    public void Yuzde_85_ustundeki_dusus_sayilmaz() =>
+    public void Drop_above_85_percent_is_not_counted() =>
         Assert.False(Run(new GpuThrottleRule(), Input(100, 60, slowClock: 2200f))!.Active);
 
     [Fact]
-    public void Dusuk_yukte_saat_dususu_sayilmaz_ve_normal_ogrenilmez()
+    public void Clock_drop_at_low_load_is_not_counted_or_learned()
     {
         var rule = new GpuThrottleRule();
         Assert.Null(Run(rule, Input(100, 60, load: 50f)));
@@ -81,7 +81,7 @@ public sealed class GpuThrottleTests
     }
 
     [Fact]
-    public void Guc_siniri_ve_belirsiz_neden_ayrilir()
+    public void Power_limit_and_unknown_cause_are_distinguished()
     {
         var power = Run(new GpuThrottleRule(), Input(100, 30, slowPower: 79f));
         Assert.Contains("olası neden güç sınırı (79 W)", power!.Message, StringComparison.Ordinal);
@@ -91,7 +91,7 @@ public sealed class GpuThrottleTests
     }
 
     [Fact]
-    public void Normal_saat_hatirlanir_tumu_yavas_pencere_de_yakalanir()
+    public void Normal_clock_is_remembered_fully_slow_window_is_caught()
     {
         var rule = new GpuThrottleRule();
         Assert.False(Run(rule, Input())!.Active); // normal: 2500
@@ -101,7 +101,7 @@ public sealed class GpuThrottleTests
     }
 
     [Fact]
-    public void NaN_seriyi_boler()
+    public void NaN_breaks_the_run()
     {
         var input = Input(100, 18);
         input.GpuClock[109] = float.NaN;
@@ -109,11 +109,11 @@ public sealed class GpuThrottleTests
     }
 
     [Fact]
-    public void Saat_sensoru_yoksa_bulgu_yok() =>
+    public void No_finding_without_clock_sensor() =>
         Assert.Null(Run(new GpuThrottleRule(), Input() with { GpuClock = [] }));
 
     [Fact]
-    public void Bilgi_onemli_olay_kaydedilir_ama_gosterilmez()
+    public void Info_severity_event_is_recorded_but_not_shown()
     {
         using var temp = new TempDatabase();
         using var db = VigiloDatabase.Open(temp.Path);
@@ -133,7 +133,7 @@ public sealed class GpuThrottleTests
     }
 
     [Fact]
-    public void Girdi_serileri_hizali_kopyalanir()
+    public void Input_series_are_copied_aligned()
     {
         SensorInfo[] sensors = [TestSensors.GpuLoad, TestSensors.GpuTemp];
         var ring = new RingBuffer(10);
@@ -153,7 +153,7 @@ public sealed class GpuThrottleTests
     }
 
     [Fact]
-    public void Zaman_boslugu_koşuyu_boler()
+    public void Time_gap_breaks_the_run()
     {
         var input = Input(100, 10, slowTemp: 87f);
         for (int i = 105; i < Window; i++)
@@ -165,11 +165,11 @@ public sealed class GpuThrottleTests
     }
 
     [Fact]
-    public void Sifir_saat_yavaslama_sayilmaz() =>
+    public void Zero_clock_is_not_throttling() =>
         Assert.False(Run(new GpuThrottleRule(), Input(100, 30, slowClock: 0f, slowTemp: 90f))!.Active);
 
     [Fact]
-    public void Tek_guc_sicramasi_ogrenilmez()
+    public void Single_power_spike_is_not_learned()
     {
         var rule = new GpuThrottleRule();
         var spike = Input();
@@ -180,14 +180,14 @@ public sealed class GpuThrottleTests
     }
 
     [Fact]
-    public void Serin_ve_guc_sensoru_yokken_neden_belirsiz()
+    public void Cause_unknown_when_cool_without_power_sensor()
     {
         var input = Input(100, 30, slowTemp: 75f) with { GpuPower = [] };
         Assert.Contains("nedeni belirsiz", Run(new GpuThrottleRule(), input)!.Message, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void Her_bolum_ayri_olay_ardisik_turlar_tek_bolum()
+    public void Each_episode_is_a_separate_event_consecutive_rounds_are_one()
     {
         var rule = new GpuThrottleRule();
         var states = new Dictionary<string, RuleState>();
@@ -212,7 +212,7 @@ public sealed class GpuThrottleTests
     }
 
     [Fact]
-    public void Sensorler_GPU_saat_sicaklik_ve_gucunu_bulur()
+    public void Sensors_find_GPU_clock_temperature_and_power()
     {
         SensorInfo clock = new("/gpu-nvidia/0/clock/0", HardwareKind.Gpu, "RTX 4070", SensorKind.Clock, "GPU Core", "MHz");
         SensorInfo power = new("/gpu-nvidia/0/power/0", HardwareKind.Gpu, "RTX 4070", SensorKind.Power, "GPU Package", "W");
@@ -223,7 +223,7 @@ public sealed class GpuThrottleTests
     }
 
     [Fact]
-    public void Coklu_kopyalama_hatali_girdiyi_reddeder_ve_en_kisaya_iner()
+    public void Multi_copy_rejects_bad_input_and_uses_shortest()
     {
         var ring = new RingBuffer(10);
         ring.Initialize([TestSensors.GpuLoad, TestSensors.GpuTemp]);

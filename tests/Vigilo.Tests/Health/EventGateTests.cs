@@ -12,7 +12,7 @@ public sealed class EventGateTests
         new(key, HealthKind.RamPressure, active, HealthSeverity.Warning, null, 92f, 90f, "RAM dolu", cooldown ?? Day, clearAfter ?? TenMinutes);
 
     [Fact]
-    public void Ilk_kez_acilan_sorun_uyari_uretir()
+    public void Problem_turning_on_for_first_time_warns()
     {
         var (state, emit) = EventGate.Apply(Finding(true), null, T0);
 
@@ -24,7 +24,7 @@ public sealed class EventGateTests
     }
 
     [Fact]
-    public void Sorun_yoksa_ve_daha_once_yoksa_hicbir_sey_olmaz()
+    public void Nothing_happens_without_a_problem_now_or_before()
     {
         var (state, emit) = EventGate.Apply(Finding(false), null, T0);
         Assert.Null(emit);
@@ -32,7 +32,7 @@ public sealed class EventGateTests
     }
 
     [Fact]
-    public void Acik_kaldigi_surece_tekrar_uyari_yok()
+    public void No_repeat_warning_while_it_stays_on()
     {
         var (s1, _) = EventGate.Apply(Finding(true), null, T0);
         var (s2, emit) = EventGate.Apply(Finding(true), s1, T0 + 600);
@@ -41,7 +41,7 @@ public sealed class EventGateTests
     }
 
     [Fact]
-    public void Kisa_kesinti_sorunu_kapatmaz_ve_yeniden_uyari_vermez()
+    public void Short_interruption_does_not_clear_or_rewarn()
     {
         var (s1, _) = EventGate.Apply(Finding(true), null, T0);
         var (s2, _) = EventGate.Apply(Finding(false), s1, T0 + 60);
@@ -55,7 +55,7 @@ public sealed class EventGateTests
     }
 
     [Fact]
-    public void ClearAfter_boyunca_gorulmezse_kapanir()
+    public void Clears_if_not_seen_for_ClearAfter()
     {
         var (s1, _) = EventGate.Apply(Finding(true), null, T0);
         var (s2, _) = EventGate.Apply(Finding(false), s1, T0 + 60);
@@ -66,7 +66,7 @@ public sealed class EventGateTests
     }
 
     [Fact]
-    public void Kapanip_bekleme_suresi_dolmadan_yeniden_acilirsa_uyari_yok_dolunca_var()
+    public void Reopening_within_cooldown_does_not_warn_after_cooldown_does()
     {
         var (s1, _) = EventGate.Apply(Finding(true), null, T0);
         var (s2, _) = EventGate.Apply(Finding(false), s1, T0 + 60);
@@ -85,7 +85,7 @@ public sealed class EventGateTests
     }
 
     [Fact]
-    public void Motor_yalnizca_degisen_durumlari_ve_uyarilari_dondurur()
+    public void Engine_returns_only_changed_states_and_warnings()
     {
         var first = HealthEngine.Process([Finding(true, "a"), Finding(false, "b")], new Dictionary<string, RuleState>(), T0);
         Assert.Single(first.Events);

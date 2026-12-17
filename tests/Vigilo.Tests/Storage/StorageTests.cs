@@ -52,7 +52,7 @@ internal static class StorageFixture
 public sealed class DatabaseTests
 {
     [Fact]
-    public void Yeni_veritabani_son_surume_goc_eder_ve_WAL_kullanir()
+    public void New_database_migrates_to_latest_and_uses_WAL()
     {
         using var temp = new TempDatabase();
         using var db = VigiloDatabase.Open(temp.Path);
@@ -64,7 +64,7 @@ public sealed class DatabaseTests
     }
 
     [Fact]
-    public void Yeniden_acmak_veriyi_korur()
+    public void Reopening_keeps_data()
     {
         using var temp = new TempDatabase();
         using (var db = VigiloDatabase.Open(temp.Path))
@@ -77,7 +77,7 @@ public sealed class DatabaseTests
     }
 
     [Fact]
-    public void Daha_yeni_surumlu_veritabani_acilmaz()
+    public void Database_with_newer_version_is_not_opened()
     {
         using var temp = new TempDatabase();
         using (var db = VigiloDatabase.Open(temp.Path))
@@ -89,7 +89,7 @@ public sealed class DatabaseTests
     }
 
     [Fact]
-    public void Sensor_ve_duzen_kaydi_ayni_girdi_icin_ayni_kimligi_doner()
+    public void Sensor_and_layout_registry_return_same_id_for_same_input()
     {
         using var temp = new TempDatabase();
         using var db = VigiloDatabase.Open(temp.Path);
@@ -103,7 +103,7 @@ public sealed class DatabaseTests
     }
 
     [Fact]
-    public void Okuyucu_baglanti_salt_okunur_ve_yazicıyla_eszamanli_okur()
+    public void Reader_connection_is_read_only_and_reads_alongside_writer()
     {
         using var temp = new TempDatabase();
         using var db = VigiloDatabase.Open(temp.Path);
@@ -121,7 +121,7 @@ public sealed class BatchWriterTests
         writer.OnSample(ts, values.Select(v => new SensorReading(v)).ToArray(), Enumerable.Repeat(true, values.Length).ToArray());
 
     [Fact]
-    public void Her_tik_tek_satir_ve_yalnizca_kayitli_sensorler_yazilir()
+    public void Each_tick_is_one_row_with_only_recorded_sensors()
     {
         using var temp = new TempDatabase();
         using var db = VigiloDatabase.Open(temp.Path);
@@ -144,7 +144,7 @@ public sealed class BatchWriterTests
     }
 
     [Fact]
-    public void Kayitli_sensorlerin_hicbiri_okunmadiysa_satir_yazilmaz()
+    public void No_row_when_no_recorded_sensor_was_read()
     {
         using var temp = new TempDatabase();
         using var db = VigiloDatabase.Open(temp.Path);
@@ -158,7 +158,7 @@ public sealed class BatchWriterTests
     }
 
     [Fact]
-    public void Tampon_dolunca_tikler_sayilarak_atilir()
+    public void Ticks_are_counted_and_dropped_when_buffer_is_full()
     {
         using var temp = new TempDatabase();
         using var db = VigiloDatabase.Open(temp.Path);
@@ -174,7 +174,7 @@ public sealed class BatchWriterTests
     }
 
     [Fact]
-    public void Yazma_hatasi_kaybi_sayar_ve_hatayi_iletir()
+    public void Write_error_counts_loss_and_rethrows()
     {
         using var temp = new TempDatabase();
         var db = VigiloDatabase.Open(temp.Path);
@@ -189,7 +189,7 @@ public sealed class BatchWriterTests
     }
 
     [Fact]
-    public void OnSample_bellek_ayirmaz()
+    public void OnSample_does_not_allocate()
     {
         using var temp = new TempDatabase();
         using var db = VigiloDatabase.Open(temp.Path);
@@ -209,7 +209,7 @@ public sealed class BatchWriterTests
     }
 
     [Fact]
-    public void Altmis_sensorle_bir_saatlik_kayit_ve_ozet_disk_butcesinin_altinda_kalir()
+    public void One_hour_of_recording_and_rollup_with_sixty_sensors_stays_under_disk_budget()
     {
         // 60 recorded sensors, every 2 s, a flush every 60 s, then hourly maintenance. Budget: < 2 MB/hour growth.
         using var temp = new TempDatabase();
@@ -251,7 +251,7 @@ public sealed class MaintenanceTests
     private const long Day = StorageFixture.Day;
 
     [Fact]
-    public void Saatlik_ozet_dakika_ve_saat_ortalama_min_max_hesaplar()
+    public void Hourly_rollup_computes_minute_and_hour_avg_min_max()
     {
         using var temp = new TempDatabase();
         using var db = VigiloDatabase.Open(temp.Path);
@@ -273,7 +273,7 @@ public sealed class MaintenanceTests
     }
 
     [Fact]
-    public void Tamamlanmamis_saat_ozetlenmez_ve_sonraki_calismada_devam_edilir()
+    public void Incomplete_hour_is_not_rolled_up_and_resumes_next_run()
     {
         using var temp = new TempDatabase();
         using var db = VigiloDatabase.Open(temp.Path);
@@ -291,7 +291,7 @@ public sealed class MaintenanceTests
     }
 
     [Fact]
-    public void Saat_geri_alininca_gelecekteki_filigran_geri_cekilir_ve_veri_kaybolmaz()
+    public void Future_watermark_is_pulled_back_without_data_loss_when_clock_goes_back()
     {
         using var temp = new TempDatabase();
         using var db = VigiloDatabase.Open(temp.Path);
@@ -308,7 +308,7 @@ public sealed class MaintenanceTests
     }
 
     [Fact]
-    public void Ozetlenmemis_ham_veri_saklama_suresi_dolsa_da_silinmez()
+    public void Raw_data_not_rolled_up_is_kept_past_retention()
     {
         // 48 hours of old raw data, never rolled up (maintenance has not run for a long time). One run rolls up at most 24 hours.
         using var temp = new TempDatabase();
@@ -325,7 +325,7 @@ public sealed class MaintenanceTests
     }
 
     [Fact]
-    public void Saklama_ham_7_gun_dakika_90_gun_saat_suresiz()
+    public void Retention_raw_7_days_minute_90_days_hour_forever()
     {
         using var temp = new TempDatabase();
         using var db = VigiloDatabase.Open(temp.Path);
@@ -383,7 +383,7 @@ public sealed class HistoryQueryTests
     }
 
     [Fact]
-    public void Ozetlenmemis_son_saat_ham_veriden_hesaplanir()
+    public void Latest_hour_not_rolled_up_is_computed_from_raw_data()
     {
         using var temp = new TempDatabase();
         using var db = VigiloDatabase.Open(temp.Path);
@@ -402,7 +402,7 @@ public sealed class HistoryQueryTests
     }
 
     [Fact]
-    public void Bilinmeyen_sensor_bos_liste_doner()
+    public void Unknown_sensor_returns_empty_list()
     {
         using var temp = new TempDatabase();
         using var db = VigiloDatabase.Open(temp.Path);
@@ -412,7 +412,7 @@ public sealed class HistoryQueryTests
     }
 
     [Fact]
-    public void Gunluk_haftalik_ve_aylik_sorgu_200_ms_altinda()
+    public void Daily_weekly_and_monthly_queries_under_200_ms()
     {
         // 60 recorded sensors × 30 days: hourly aggregates + 7 days of minute aggregates + the last 6 hours raw.
         using var temp = new TempDatabase();
@@ -481,7 +481,7 @@ public sealed class HistoryQueryTests
 public sealed class StorageWorkerTests
 {
     [Fact]
-    public void RunOnce_flush_yapar_bakim_bes_dakika_dolmadan_calismaz_sonra_calisir()
+    public void RunOnce_flushes_maintenance_waits_five_minutes_then_runs()
     {
         using var temp = new TempDatabase();
         using var db = VigiloDatabase.Open(temp.Path);
@@ -508,11 +508,11 @@ public sealed class StorageWorkerTests
     [Theory]
     [InlineData(60, 20)]
     [InlineData(5, 5)]
-    public void Ilk_flush_aciliste_erken_yapilir(int intervalSeconds, int expectedSeconds) =>
+    public void First_flush_happens_early_at_startup(int intervalSeconds, int expectedSeconds) =>
         Assert.Equal(TimeSpan.FromSeconds(expectedSeconds), StorageWorker.FirstFlushWait(TimeSpan.FromSeconds(intervalSeconds)));
 
     [Fact]
-    public void Stop_kalan_ornekleri_yazar()
+    public void Stop_writes_remaining_samples()
     {
         using var temp = new TempDatabase();
         using var db = VigiloDatabase.Open(temp.Path);
@@ -528,7 +528,7 @@ public sealed class StorageWorkerTests
     }
 
     [Fact]
-    public void Veritabani_hatasi_cokertmez_LastError_doldurulur()
+    public void Database_error_does_not_crash_and_sets_LastError()
     {
         using var temp = new TempDatabase();
         var db = VigiloDatabase.Open(temp.Path);

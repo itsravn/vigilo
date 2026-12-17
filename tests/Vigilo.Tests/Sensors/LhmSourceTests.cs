@@ -24,7 +24,7 @@ public sealed class LhmSourceTests
         new(host, () => pawnIo, () => elevated);
 
     [Fact]
-    public void Open_tum_kosullar_varken_tam_modda_acilir_ve_sensorleri_listeler()
+    public void Open_with_all_prerequisites_opens_in_full_mode_and_lists_sensors()
     {
         var (host, _, _) = Machine();
         using var source = Source(host);
@@ -65,7 +65,7 @@ public sealed class LhmSourceTests
     }
 
     [Fact]
-    public void Open_istisna_firlatirsa_kullanilamaz_olur_ve_Poll_sifir_doner()
+    public void Open_throwing_makes_source_unavailable_and_Poll_returns_zero()
     {
         var host = new FakeLhmHost { ThrowOnOpen = true };
         using var source = Source(host);
@@ -79,7 +79,7 @@ public sealed class LhmSourceTests
     }
 
     [Fact]
-    public void Poll_her_donanimi_bir_kez_gunceller_alt_donanim_dahil()
+    public void Poll_updates_each_hardware_once_including_subhardware()
     {
         var (host, cpu, gpu) = Machine();
         var sub = cpu.AddSub(new FakeHardware("/amdcpu/0/ccd/0", "CCD 0", HardwareType.Cpu));
@@ -98,7 +98,7 @@ public sealed class LhmSourceTests
     }
 
     [Fact]
-    public void Bir_donanimin_Update_hatasi_digerlerini_durdurmaz()
+    public void Update_error_in_one_hardware_does_not_stop_others()
     {
         var (host, cpu, _) = Machine();
         using var source = Source(host);
@@ -113,7 +113,7 @@ public sealed class LhmSourceTests
     }
 
     [Fact]
-    public void Poll_degerleri_Sensors_sirasiyla_yazar_ve_yeni_degerleri_okur()
+    public void Poll_writes_values_in_Sensors_order_and_reads_new_values()
     {
         var (host, cpu, _) = Machine();
         using var source = Source(host);
@@ -127,7 +127,7 @@ public sealed class LhmSourceTests
     }
 
     [Fact]
-    public void Open_LHM_nin_bellekteki_deger_gecmisini_kapatir()
+    public void Open_turns_off_LHM_in_memory_value_history()
     {
         var (host, cpu, gpu) = Machine();
         using var source = Source(host);
@@ -138,7 +138,7 @@ public sealed class LhmSourceTests
     }
 
     [Fact]
-    public void Poll_kisa_hedefte_ArgumentException_firlatir()
+    public void Poll_throws_ArgumentException_on_short_target()
     {
         var (host, _, _) = Machine();
         using var source = Source(host);
@@ -148,7 +148,7 @@ public sealed class LhmSourceTests
     }
 
     [Fact]
-    public void Poll_kararli_durumda_bellek_ayirmaz()
+    public void Poll_does_not_allocate_in_steady_state()
     {
         var host = new FakeLhmHost();
         var cpu = new FakeHardware("/intelcpu/0", "Intel", HardwareType.Cpu);
@@ -170,7 +170,7 @@ public sealed class LhmSourceTests
     }
 
     [Fact]
-    public void Close_hosti_kapatir_ve_tekrar_acilabilir()
+    public void Close_closes_host_and_can_reopen()
     {
         var (host, _, _) = Machine();
         var source = Source(host);
@@ -188,7 +188,7 @@ public sealed class LhmSourceTests
     }
 
     [Fact]
-    public void UpdateTimings_donanim_basina_en_uzun_sureyi_yavastan_hizliya_verir_ve_sifirlanir()
+    public void UpdateTimings_gives_longest_time_per_hardware_slowest_first_and_resets()
     {
         var (host, _, gpu) = Machine();
         gpu.UpdateDelay = TimeSpan.FromMilliseconds(40);
@@ -209,7 +209,7 @@ public sealed class LhmSourceTests
     }
 
     [Fact]
-    public void UpdateTimings_hata_firlatan_donanimi_da_olcer()
+    public void UpdateTimings_also_measures_throwing_hardware()
     {
         var (host, cpu, _) = Machine();
         cpu.ThrowOnUpdate = true;
@@ -223,7 +223,7 @@ public sealed class LhmSourceTests
     }
 
     [Fact]
-    public void Sinirli_modda_CPU_donanimi_guncellenmez_ve_degerleri_okunamadi_olur()
+    public void Limited_mode_skips_CPU_hardware_and_marks_values_unreadable()
     {
         var (host, cpu, gpu) = Machine();
         var sub = cpu.AddSub(new FakeHardware("/amdcpu/0/ccd/0", "CCD 0", HardwareType.Cpu));
@@ -246,7 +246,7 @@ public sealed class LhmSourceTests
     }
 
     [Fact]
-    public void Tam_modda_CPU_donanimi_her_turda_guncellenir()
+    public void Full_mode_updates_CPU_hardware_every_round()
     {
         var (host, cpu, _) = Machine();
         using var source = Source(host);

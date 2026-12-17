@@ -5,17 +5,17 @@ namespace Vigilo.Tests.Dashboard;
 public sealed class PanelPrewarmTests
 {
     [Fact]
-    public void Normalde_isitma_calisir() =>
+    public void Warm_up_runs_normally() =>
         Assert.Equal(PrewarmAction.Run, PanelPrewarm.Decide(disposed: false, panelOpenedBefore: false, fullScreen: false, retries: 0));
 
     [Theory]
     [InlineData(true, false)]
     [InlineData(false, true)]
-    public void Kapanirken_veya_panel_zaten_acilmissa_atlanir(bool disposed, bool opened) =>
+    public void Skipped_when_closing_or_panel_already_opened(bool disposed, bool opened) =>
         Assert.Equal(PrewarmAction.Skip, PanelPrewarm.Decide(disposed, opened, fullScreen: false, retries: 0));
 
     [Fact]
-    public void Tam_ekranda_ertelenir_sinirdan_sonra_vazgecilir()
+    public void Postponed_in_fullscreen_gives_up_after_limit()
     {
         Assert.Equal(PrewarmAction.Retry, PanelPrewarm.Decide(false, false, fullScreen: true, retries: 0));
         Assert.Equal(PrewarmAction.Retry, PanelPrewarm.Decide(false, false, fullScreen: true, retries: PanelPrewarm.MaxRetries - 1));
@@ -23,6 +23,6 @@ public sealed class PanelPrewarmTests
     }
 
     [Fact]
-    public void Tam_ekran_kapaninca_erteleme_sonrasi_calisir() =>
+    public void Runs_after_postponement_when_fullscreen_closes() =>
         Assert.Equal(PrewarmAction.Run, PanelPrewarm.Decide(false, false, fullScreen: false, retries: 5));
 }

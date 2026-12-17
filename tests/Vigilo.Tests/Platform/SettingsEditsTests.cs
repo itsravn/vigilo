@@ -6,7 +6,7 @@ namespace Vigilo.Tests.Platform;
 public sealed class SettingsEditsTests
 {
     [Fact]
-    public void Sessiz_saatler_tam_saat_ve_sinirli_kaydedilir()
+    public void Quiet_hours_are_saved_as_clamped_whole_hours()
     {
         var n = new NotificationSettings().WithQuietHours(22, 30);
         Assert.Equal(22 * 60, n.QuietStartMinute);
@@ -22,7 +22,7 @@ public sealed class SettingsEditsTests
     public void Kayitli_dakika_saate_cevrilir(int minute, int hour) => Assert.Equal(hour, SettingsEdits.HourOf(minute));
 
     [Fact]
-    public void Bilgi_duzeyi_secimi_en_dusuk_onemi_degistirir()
+    public void Info_level_choice_changes_minimum_severity()
     {
         var on = new NotificationSettings().WithInfo(true);
         Assert.Equal(HealthSeverity.Info, on.MinSeverity);
@@ -33,7 +33,7 @@ public sealed class SettingsEditsTests
     }
 
     [Fact]
-    public void Ayarlar_kaydedilip_geri_okunur()
+    public void Settings_are_saved_and_read_back()
     {
         string path = Path.Combine(Path.GetTempPath(), "vigilo-settings-" + Guid.NewGuid().ToString("N") + ".json");
         try

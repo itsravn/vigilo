@@ -5,7 +5,7 @@ namespace Vigilo.Tests.Platform;
 public sealed class ThreadCpuTests
 {
     [Fact]
-    public void RecordMax_yalnizca_buyuk_degeri_yazar()
+    public void RecordMax_writes_only_larger_value()
     {
         long max = 10;
         ThreadCpu.RecordMax(ref max, 5);
@@ -15,15 +15,15 @@ public sealed class ThreadCpuTests
     }
 
     [Fact]
-    public void ToMs_oran_bilinmiyorsa_NaN_doner() =>
+    public void ToMs_returns_NaN_when_ratio_unknown() =>
         Assert.True(double.IsNaN(ThreadCpu.ToMs(1_000, 0)));
 
     [Fact]
-    public void ToMs_donguyu_milisaniyeye_cevirir() =>
+    public void ToMs_converts_cycles_to_milliseconds() =>
         Assert.Equal(2.5, ThreadCpu.ToMs(5_000_000, 2_000_000));
 
     [Fact]
-    public void Windows_disinda_dongu_sifir_ve_kalibrasyon_sifir()
+    public void Cycles_and_calibration_are_zero_outside_Windows()
     {
         if (OperatingSystem.IsWindows())
         {
@@ -36,7 +36,7 @@ public sealed class ThreadCpuTests
     }
 
     [Fact]
-    public void Pencere_dongu_sayacindan_hesaplanir() =>
+    public void Window_is_computed_from_cycle_counter() =>
         Assert.Equal(10.0, ThreadCpu.WindowMs(cycles: 3_000_000_000 + 30_000_000, lastCycles: 3_000_000_000, cyclesPerMs: 3_000_000, fallbackMs: 31.25), 6);
 
     [Theory]

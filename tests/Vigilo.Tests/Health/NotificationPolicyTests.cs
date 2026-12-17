@@ -18,7 +18,7 @@ public sealed class NotificationPolicyTests
         Assert.Equal(quiet, NotificationPolicy.InQuietHours(new NotificationSettings(), new TimeOnly(hour, minute)));
 
     [Fact]
-    public void Ayni_gun_icindeki_aralik_ve_bos_aralik()
+    public void Range_within_the_same_day_and_empty_range()
     {
         var day = new NotificationSettings { QuietStartMinute = 9 * 60, QuietEndMinute = 17 * 60 };
         Assert.True(NotificationPolicy.InQuietHours(day, new TimeOnly(12, 0)));
@@ -29,11 +29,11 @@ public sealed class NotificationPolicyTests
     }
 
     [Fact]
-    public void Gunduz_tam_ekran_yokken_gosterilir() =>
+    public void Shown_during_day_without_fullscreen() =>
         Assert.Equal(NotifyDecision.Show, NotificationPolicy.Decide(Event(), new NotificationSettings(), new TimeOnly(14, 0), fullScreen: false));
 
     [Fact]
-    public void Sessiz_saatte_veya_tam_ekranda_ertelenir()
+    public void Postponed_in_quiet_hours_or_fullscreen()
     {
         var s = new NotificationSettings();
         Assert.Equal(NotifyDecision.Defer, NotificationPolicy.Decide(Event(), s, new TimeOnly(2, 0), fullScreen: false));
@@ -42,7 +42,7 @@ public sealed class NotificationPolicyTests
     }
 
     [Fact]
-    public void Kapaliysa_veya_onem_dusukse_gosterilmez()
+    public void Not_shown_when_off_or_severity_is_low()
     {
         Assert.Equal(NotifyDecision.Drop, NotificationPolicy.Decide(Event(), new NotificationSettings { Enabled = false }, new TimeOnly(14, 0), false));
         Assert.Equal(NotifyDecision.Drop, NotificationPolicy.Decide(Event(HealthSeverity.Info), new NotificationSettings(), new TimeOnly(14, 0), false));

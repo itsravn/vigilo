@@ -34,7 +34,7 @@ public sealed class DiagnosticReportTests
         .Set(Layout.NetDown, 762_500);
 
     [Fact]
-    public void Baslik_sistem_ve_ozet_satirlari_var()
+    public void Has_header_system_and_summary_lines()
     {
         string text = DiagnosticReport.Build(Input(), Layout, Data());
 
@@ -51,7 +51,7 @@ public sealed class DiagnosticReportTests
     }
 
     [Fact]
-    public void Hazir_soru_veya_yonlendirme_icermez()
+    public void Contains_no_canned_question_or_prompt()
     {
         string text = DiagnosticReport.Build(Input(), Layout, Data());
 
@@ -63,7 +63,7 @@ public sealed class DiagnosticReportTests
     }
 
     [Fact]
-    public void Kullanici_ve_bilgisayar_adi_icermez()
+    public void Contains_no_user_or_machine_name()
     {
         string text = DiagnosticReport.Build(Input(new ProcessUsage("game", 20, 3000)), Layout, Data());
 
@@ -72,7 +72,7 @@ public sealed class DiagnosticReportTests
     }
 
     [Fact]
-    public void Islem_listesi_varsa_eklenir()
+    public void Process_list_is_added_when_present()
     {
         string text = DiagnosticReport.Build(
             Input(new ProcessUsage("eldenring", 22.4, 6656), new ProcessUsage("chrome", 3.1, 812)),
@@ -85,14 +85,14 @@ public sealed class DiagnosticReportTests
     }
 
     [Fact]
-    public void Islem_listesi_bossa_bolum_yok()
+    public void No_section_when_process_list_is_empty()
     {
         string text = DiagnosticReport.Build(Input(), Layout, Data());
         Assert.DoesNotContain("işlem", text, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void Veri_yoksa_satirlar_atlanir_ve_cokmez()
+    public void Lines_are_skipped_without_data_and_nothing_crashes()
     {
         string text = DiagnosticReport.Build(Input(), new DashboardLayout(), new FakeSeries());
         Assert.Contains("Anlık değer", text, StringComparison.Ordinal);
@@ -109,7 +109,7 @@ public sealed class DiagnosticReportTests
         Assert.Equal(expected, DiagnosticReport.Duration(TimeSpan.FromMinutes(minutes)));
 
     [Fact]
-    public void Islem_adindaki_markdown_karakterleri_kod_blogunda_kalir()
+    public void Markdown_characters_in_process_names_stay_in_code_block()
     {
         string text = DiagnosticReport.Build(Input(new ProcessUsage("my_game*x", 1, 10)), Layout, Data());
         int open = text.IndexOf("```text", StringComparison.Ordinal);
@@ -119,7 +119,7 @@ public sealed class DiagnosticReportTests
     }
 
     [Fact]
-    public void Erisim_metni_istisna_mesajini_disari_tasimaz()
+    public void Access_text_does_not_leak_exception_message()
     {
         Assert.Equal("PawnIO etkin (tam erişim)", DiagnosticReport.AccessText(SourceStatus.Full, null));
         Assert.Equal("Sınırlı mod: PawnIO kurulu değil.", DiagnosticReport.AccessText(SourceStatus.Limited, "Sınırlı mod: PawnIO kurulu değil."));

@@ -8,7 +8,7 @@ public sealed class AutostartTaskTests
     private static readonly XNamespace Ns = "http://schemas.microsoft.com/windows/2004/02/mit/task";
 
     [Fact]
-    public void Gecerli_XML_ve_beklenen_ayarlar()
+    public void Valid_XML_and_expected_settings()
     {
         var doc = XDocument.Parse(AutostartTask.BuildXml(@"C:\Program Files\Vigilo\Vigilo.App.exe", @"PC\kullanici"));
         var task = doc.Root!;
@@ -23,7 +23,7 @@ public sealed class AutostartTaskTests
     }
 
     [Fact]
-    public void Ozel_karakterler_kacislanir()
+    public void Special_characters_are_escaped()
     {
         string xml = AutostartTask.BuildXml(@"C:\Oyun & Araç\<v>\Vigilo.App.exe", @"PC\ali&veli");
         var doc = XDocument.Parse(xml);
@@ -33,7 +33,7 @@ public sealed class AutostartTaskTests
     }
 
     [Fact]
-    public void Bos_yol_veya_kullanici_reddedilir()
+    public void Empty_path_or_user_is_rejected()
     {
         Assert.Throws<ArgumentException>(() => AutostartTask.BuildXml("", "u"));
         Assert.Throws<ArgumentException>(() => AutostartTask.BuildXml("x.exe", ""));
@@ -55,7 +55,7 @@ public sealed class AutostartTaskTests
         Assert.Equal(expected, AutostartTask.IsTrustedLocation(path, Roots));
 
     [Fact]
-    public void Kayitli_gorevin_komutu_mevcut_yolla_karsilastirilir()
+    public void Registered_task_command_is_compared_with_current_path()
     {
         string exe = @"C:\Program Files\Vigilo\Vigilo.App.exe";
         string xml = AutostartTask.BuildXml(exe, "PC\\u");

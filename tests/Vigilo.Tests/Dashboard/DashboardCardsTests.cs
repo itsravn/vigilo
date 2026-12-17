@@ -29,14 +29,14 @@ public sealed class DashboardCardsTests
         .Set(Layout.NetUp, 800_000f / 8f);
 
     [Fact]
-    public void Alti_kart_tasarimdaki_sirayla_uretilir()
+    public void Six_cards_are_built_in_design_order()
     {
         var cards = DashboardCards.Build(Layout, Typical());
         Assert.Equal(["CPU", "GPU", "VRAM", "RAM", "Disk", "Ağ"], cards.Select(c => c.Title));
     }
 
     [Fact]
-    public void Kart_metinleri_Turkce_bicimde()
+    public void Card_texts_use_Turkish_format()
     {
         var c = DashboardCards.Build(Layout, Typical());
 
@@ -49,7 +49,7 @@ public sealed class DashboardCardsTests
     }
 
     [Fact]
-    public void Sensor_yoksa_tire_gosterilir_ve_cokmez()
+    public void Shows_dash_and_does_not_crash_without_sensor()
     {
         var c = DashboardCards.Build(new DashboardLayout(), new FakeSeries());
         Assert.All(c, card => Assert.Equal("–", card.Value));
@@ -68,7 +68,7 @@ public sealed class DashboardCardsTests
     }
 
     [Fact]
-    public void Cekirdek_saat_ortalamasi_okunamayanlari_atlar()
+    public void Core_clock_average_skips_unreadable_values()
     {
         var data = new FakeSeries().Set(2, 4000).Set(3, float.NaN);
         Assert.Equal(4000, DashboardCards.AverageOf([2, 3, -1], data));

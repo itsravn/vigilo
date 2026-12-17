@@ -7,7 +7,7 @@ namespace Vigilo.Tests.SelfTest;
 public sealed class RecordingStatsTests
 {
     [Fact]
-    public void En_uzun_kesintisiz_donem_bosluklardan_ayrilir()
+    public void Longest_uninterrupted_period_is_split_by_gaps()
     {
         using var temp = new TempDatabase();
         using var db = VigiloDatabase.Open(temp.Path);
@@ -24,7 +24,7 @@ public sealed class RecordingStatsTests
     }
 
     [Fact]
-    public void Bos_veritabaninda_sifir()
+    public void Zero_on_empty_database()
     {
         using var temp = new TempDatabase();
         using var db = VigiloDatabase.Open(temp.Path);

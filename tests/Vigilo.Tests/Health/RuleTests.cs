@@ -37,7 +37,7 @@ public sealed class RuleTests
     }
 
     [Fact]
-    public void RAM_cogu_zaman_yuzde_90_ustundeyse_uyari()
+    public void Warns_when_RAM_is_mostly_above_90_percent()
     {
         var f = Run(new RamPressureRule(), Input(ram: Series(250, 94f)));
         Assert.NotNull(f);
@@ -48,7 +48,7 @@ public sealed class RuleTests
     }
 
     [Fact]
-    public void Kisa_RAM_sicramasi_uyari_vermez()
+    public void Short_RAM_spike_does_not_warn()
     {
         var f = Run(new RamPressureRule(), Input(ram: Series(120, 97f)));
         Assert.NotNull(f);
@@ -56,14 +56,14 @@ public sealed class RuleTests
     }
 
     [Fact]
-    public void RAM_yuzde_89_uyari_vermez()
+    public void RAM_at_89_percent_does_not_warn()
     {
         var f = Run(new RamPressureRule(), Input(ram: Series(Window, 89f)));
         Assert.False(f!.Active);
     }
 
     [Fact]
-    public void Yalnizca_sanal_bellek_doluysa_sanal_bellek_mesaji()
+    public void Virtual_memory_message_when_only_virtual_memory_is_full()
     {
         var f = Run(new RamPressureRule(), Input(ram: Series(0, 0, 60f), commit: Series(Window, 95f)));
         Assert.True(f!.Active);
@@ -72,14 +72,14 @@ public sealed class RuleTests
     }
 
     [Fact]
-    public void Veri_yetersizse_RAM_kurali_bulgu_uretmez()
+    public void RAM_rule_gives_no_finding_without_enough_data()
     {
         Assert.Null(Run(new RamPressureRule(), Input(ram: Series(100, 95f, 95f, length: 100), commit: [])));
         Assert.Null(Run(new RamPressureRule(), Input(ram: Series(Window, float.NaN, float.NaN), commit: [])));
     }
 
     [Fact]
-    public void Bostayken_GPU_calisiyorsa_uyari()
+    public void Warns_if_GPU_works_while_idle()
     {
         var f = Run(new IdleLoadRule(), Input(gpu: Series(280, 55f, 5f), idle: 900));
         Assert.NotNull(f);
@@ -91,14 +91,14 @@ public sealed class RuleTests
     [Theory]
     [InlineData(300, false)] // user touched it 5 min ago
     [InlineData(900, true)]  // fullscreen (movie) open
-    public void Kullanici_basindaysa_veya_tam_ekranda_uyari_yok(double idle, bool fullScreen)
+    public void No_warning_when_user_present_or_fullscreen(double idle, bool fullScreen)
     {
         var f = Run(new IdleLoadRule(), Input(gpu: Series(Window, 80f), idle: idle, fullScreen: fullScreen));
         Assert.False(f!.Active);
     }
 
     [Fact]
-    public void Bostayken_dusuk_GPU_yuku_uyari_vermez()
+    public void Low_GPU_load_while_idle_does_not_warn()
     {
         var f = Run(new IdleLoadRule(), Input(gpu: Series(Window, 25f), idle: 3600));
         Assert.False(f!.Active);
@@ -107,11 +107,11 @@ public sealed class RuleTests
     }
 
     [Fact]
-    public void GPU_verisi_yoksa_bosta_kurali_bulgu_uretmez() =>
+    public void Idle_rule_gives_no_finding_without_GPU_data() =>
         Assert.Null(Run(new IdleLoadRule(), Input(gpu: [], idle: 3600)));
 
     [Fact]
-    public void Sensorler_fiziksel_ve_sanal_bellegi_ayirir()
+    public void Sensors_separate_physical_and_virtual_memory()
     {
         SensorInfo[] sensors =
         [
@@ -130,7 +130,7 @@ public sealed class RuleTests
     }
 
     [Fact]
-    public void Sensorler_GPU_sicakligini_bulur()
+    public void Sensors_find_GPU_temperature()
     {
         SensorInfo[] sensors = [TestSensors.GpuLoad, TestSensors.GpuTemp];
         var s = HealthSensors.Resolve(sensors, DashboardLayout.Resolve(sensors));
@@ -138,7 +138,7 @@ public sealed class RuleTests
     }
 
     [Fact]
-    public void Girdi_RingBuffer_dan_kopyalanir()
+    public void Input_is_copied_from_RingBuffer()
     {
         var ring = new RingBuffer(5);
         ring.Initialize([TestSensors.GpuLoad]);
@@ -153,7 +153,7 @@ public sealed class RuleTests
     }
 
     [Fact]
-    public void Girdi_son_10_dakikadan_eski_ornekleri_almaz()
+    public void Input_skips_samples_older_than_10_minutes()
     {
         var ring = new RingBuffer(10);
         ring.Initialize([TestSensors.GpuLoad]);

@@ -19,7 +19,7 @@ public sealed class NetSourceTests
     }
 
     [Fact]
-    public void Hiz_iki_okuma_arasindaki_farktan_hesaplanir()
+    public void Rate_is_computed_from_difference_between_two_reads()
     {
         var c = new FakeCounters { Rx = 1000, Tx = 500 };
         long t = 0;
@@ -39,7 +39,7 @@ public sealed class NetSourceTests
     }
 
     [Fact]
-    public void Sayac_geri_giderse_veya_okunamazsa_deger_yok()
+    public void No_value_if_counter_goes_back_or_is_unreadable()
     {
         var c = new FakeCounters { Rx = 10_000, Tx = 10_000 };
         long t = 0;

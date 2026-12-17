@@ -13,18 +13,18 @@ public sealed class RingBufferTests
     }
 
     [Fact]
-    public void Pencere_ve_tik_suresinden_kapasite_hesaplanir() =>
+    public void Capacity_is_computed_from_window_and_tick() =>
         Assert.Equal(300, RingBuffer.ForWindow(TimeSpan.FromMinutes(10), TimeSpan.FromSeconds(2)).Capacity);
 
     [Fact]
-    public void Sifir_veya_negatif_pencere_reddedilir()
+    public void Zero_or_negative_window_is_rejected()
     {
         Assert.Throws<ArgumentOutOfRangeException>(() => RingBuffer.ForWindow(TimeSpan.Zero, TimeSpan.FromSeconds(2)));
         Assert.Throws<ArgumentOutOfRangeException>(() => RingBuffer.ForWindow(TimeSpan.FromMinutes(1), TimeSpan.Zero));
     }
 
     [Fact]
-    public void Gecmis_eskiden_yeniye_kopyalanir_ve_dolunca_en_eski_dusurulur()
+    public void History_is_copied_oldest_first_and_oldest_drops_when_full()
     {
         var ring = new RingBuffer(3);
         ring.Initialize([TestSensors.GpuTemp, TestSensors.GpuLoad]);
@@ -44,7 +44,7 @@ public sealed class RingBufferTests
     }
 
     [Fact]
-    public void Kisa_hedefe_en_yeni_ornekler_sigar()
+    public void Short_target_fits_the_newest_samples()
     {
         var ring = new RingBuffer(5);
         ring.Initialize([TestSensors.GpuTemp]);
@@ -62,7 +62,7 @@ public sealed class RingBufferTests
     }
 
     [Fact]
-    public void Bos_tampon_okunamaz_deger_doner()
+    public void Empty_buffer_returns_unreadable_value()
     {
         var ring = new RingBuffer(3);
         ring.Initialize([TestSensors.GpuTemp]);
@@ -73,7 +73,7 @@ public sealed class RingBufferTests
     }
 
     [Fact]
-    public void Stats_pencerenin_son_min_ort_maks_degerini_verir_ve_NaN_atlar()
+    public void Stats_gives_last_min_avg_max_and_skips_NaN()
     {
         var ring = new RingBuffer(4);
         ring.Initialize([TestSensors.GpuTemp, TestSensors.GpuLoad]);
@@ -91,7 +91,7 @@ public sealed class RingBufferTests
     }
 
     [Fact]
-    public void ISeriesReader_son_degeri_NaN_olarak_doner()
+    public void ISeriesReader_returns_last_value_as_NaN()
     {
         var ring = new RingBuffer(2);
         ring.Initialize([TestSensors.GpuTemp]);
@@ -103,7 +103,7 @@ public sealed class RingBufferTests
     }
 
     [Fact]
-    public void SeriesStats_From_bos_ve_NaN_dizide_bos_doner()
+    public void SeriesStats_From_returns_empty_for_empty_and_NaN_arrays()
     {
         Assert.Equal(SeriesStats.Empty, SeriesStats.From([]));
         Assert.Equal(SeriesStats.Empty, SeriesStats.From([float.NaN]));

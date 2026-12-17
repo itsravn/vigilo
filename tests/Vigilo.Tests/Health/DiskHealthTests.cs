@@ -42,7 +42,7 @@ public sealed class DiskHealthTests
     private static HealthFinding Find(List<HealthFinding> f, string key) => f.Single(x => x.RuleKey == key);
 
     [Fact]
-    public void Dokumden_disk_degerleri_toplanir()
+    public void Disk_values_are_collected_from_dump()
     {
         var readings = Frame().Select(v => new SensorReading(v)).ToArray();
         var d = Assert.Single(DiskSnapshot.From(Nvme, readings));
@@ -50,7 +50,7 @@ public sealed class DiskHealthTests
     }
 
     [Fact]
-    public void Percentage_Used_yoksa_Life_kullanilir_saglik_degeri_olmayan_disk_atlanir()
+    public void Life_is_used_without_Percentage_Used_disk_without_health_is_skipped()
     {
         SensorInfo[] sensors =
         [
@@ -65,7 +65,7 @@ public sealed class DiskHealthTests
     }
 
     [Fact]
-    public void Saglikli_disk_hic_acik_bulgu_uretmez()
+    public void Healthy_disk_gives_no_on_finding()
     {
         var f = Run(new DiskHealthRule(), Snap());
         Assert.All(f, x => Assert.False(x.Active));
@@ -89,7 +89,7 @@ public sealed class DiskHealthTests
     }
 
     [Fact]
-    public void Yedek_alan_esigin_altinda_kritik()
+    public void Spare_below_threshold_is_critical()
     {
         var f = Find(Run(new DiskHealthRule(), Snap(spare: 9f)), "disk-spare/nvme/0");
         Assert.True(f.Active);
@@ -107,7 +107,7 @@ public sealed class DiskHealthTests
         Assert.DoesNotContain(Run(new DiskHealthRule(), Snap(spare: spare, threshold: threshold)), x => x.RuleKey == "disk-spare/nvme/0");
 
     [Fact]
-    public void Asinma_tek_bildirim_verir_ve_tekrarlamaz()
+    public void Wear_gives_one_notification_and_does_not_repeat()
     {
         var rule = new DiskHealthRule();
         var states = new Dictionary<string, RuleState>();
@@ -137,7 +137,7 @@ public sealed class DiskHealthTests
     }
 
     [Fact]
-    public void Sicaklik_uc_okuma_ust_uste_70_ustu_olunca_uyari()
+    public void Warns_after_three_consecutive_readings_above_70()
     {
         var rule = new DiskHealthRule();
         const string key = "disk-temp/nvme/0";
@@ -161,7 +161,7 @@ public sealed class DiskHealthTests
         Assert.Equal(expected, DiskHealthRule.HotTemp(new DiskSnapshot(key, "", float.NaN, float.NaN, float.NaN, 40f, warning)));
 
     [Fact]
-    public void Diskin_uyari_sicakligi_varsa_ona_gore_uyarir()
+    public void Uses_disk_warning_temperature_when_available()
     {
         var rule = new DiskHealthRule();
         var warm = Snap(temp: 75f) with { WarningTemperature = 80f };
@@ -177,7 +177,7 @@ public sealed class DiskHealthTests
     }
 
     [Fact]
-    public void Arada_soguyan_okuma_sayaci_sifirlar()
+    public void A_cool_reading_in_between_resets_the_counter()
     {
         var rule = new DiskHealthRule();
         Run(rule, Snap(temp: 75f));
@@ -188,7 +188,7 @@ public sealed class DiskHealthTests
     }
 
     [Fact]
-    public void Okunamayan_deger_bulgu_uretmez_okuma_yoksa_hic_bulgu_yok()
+    public void Unreadable_value_gives_no_finding_no_read_gives_none()
     {
         Assert.Empty(Run(new DiskHealthRule(), Snap(used: float.NaN, spare: float.NaN, temp: float.NaN)));
         var output = new List<HealthFinding>();
@@ -197,7 +197,7 @@ public sealed class DiskHealthTests
     }
 
     [Fact]
-    public void Okumalar_arasinda_uzun_bosluk_sayaci_sifirlar()
+    public void Long_gap_between_reads_resets_counter()
     {
         var rule = new DiskHealthRule();
         long t = 1_767_225_600;
@@ -216,7 +216,7 @@ public sealed class DiskHealthTests
     }
 
     [Fact]
-    public void Disklerin_sicaklik_sayaclari_bagimsiz()
+    public void Disk_temperature_counters_are_independent()
     {
         var rule = new DiskHealthRule();
         var other = Snap(temp: 40f) with { Key = "/ssd/1" };
@@ -230,7 +230,7 @@ public sealed class DiskHealthTests
     [Theory]
     [InlineData(0f)]
     [InlineData(127f)]
-    public void Anlamsiz_sicaklik_yok_sayilir(float temp)
+    public void Nonsensical_temperature_is_ignored(float temp)
     {
         var rule = new DiskHealthRule();
         for (int i = 0; i < 4; i++)
@@ -240,7 +240,7 @@ public sealed class DiskHealthTests
     }
 
     [Fact]
-    public void SATA_diskte_Temperature_ve_Life_okunur()
+    public void SATA_disk_reads_Temperature_and_Life()
     {
         SensorInfo[] sensors =
         [
@@ -255,7 +255,7 @@ public sealed class DiskHealthTests
     }
 
     [Fact]
-    public void NVMe_saglik_sayfasi_ve_kimlik_ayristirilir()
+    public void NVMe_health_page_and_identify_are_parsed()
     {
         var log = new byte[NvmeHealthLog.LogSize];
         log[1] = 59; // 315 K = 42 °C (little-endian)
@@ -275,7 +275,7 @@ public sealed class DiskHealthTests
     }
 
     [Fact]
-    public void Okuyucu_okur_hata_verirse_oturum_boyunca_kapanir()
+    public void Reader_reads_and_turns_off_for_session_on_error()
     {
         int calls = 0;
         bool fail = false;

@@ -13,7 +13,7 @@ public sealed class HealthStoreTests
         new(ts, null, HealthKind.RamPressure, HealthSeverity.Warning, "ram-pressure", sensorKey, 92.5f, float.NaN, "RAM dolu");
 
     [Fact]
-    public void Surum_1_veritabani_veri_kaybetmeden_surum_2_ye_yukseltilir()
+    public void Version_1_database_upgrades_to_version_2_without_data_loss()
     {
         using var temp = new TempDatabase();
         using (var v1 = VigiloDatabase.Open(temp.Path, targetVersion: 1))
@@ -31,7 +31,7 @@ public sealed class HealthStoreTests
     }
 
     [Fact]
-    public void Olay_ve_durum_kaydedilir_yeniden_acilista_okunur()
+    public void Event_and_state_are_saved_and_read_on_reopen()
     {
         using var temp = new TempDatabase();
         var state = new RuleState("ram-pressure", true, T0, T0, 0);
@@ -54,7 +54,7 @@ public sealed class HealthStoreTests
     }
 
     [Fact]
-    public void Durum_guncellenir_ve_sensor_anahtari_baglanir()
+    public void State_is_updated_and_sensor_key_is_linked()
     {
         using var temp = new TempDatabase();
         using var db = VigiloDatabase.Open(temp.Path);
@@ -72,7 +72,7 @@ public sealed class HealthStoreTests
     }
 
     [Fact]
-    public void Bos_sonuc_hicbir_sey_yazmaz()
+    public void Empty_result_writes_nothing()
     {
         using var temp = new TempDatabase();
         using var db = VigiloDatabase.Open(temp.Path);

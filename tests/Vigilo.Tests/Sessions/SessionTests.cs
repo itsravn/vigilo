@@ -24,7 +24,7 @@ public sealed class SessionTests
     }
 
     [Fact]
-    public void Tam_ekran_bir_dakika_surunce_baslar_uc_dakika_bosta_bitince_biter()
+    public void Starts_after_one_minute_fullscreen_ends_after_three_idle_minutes()
     {
         var d = new GameSessionDetector();
         long t = T0;
@@ -44,7 +44,7 @@ public sealed class SessionTests
     }
 
     [Fact]
-    public void Kisa_GPU_tepesi_oturum_baslatmaz_uzun_GPU_yuku_baslatir()
+    public void Short_GPU_peak_does_not_start_session_long_GPU_load_does()
     {
         var d = new GameSessionDetector();
         long t = T0;
@@ -57,7 +57,7 @@ public sealed class SessionTests
     }
 
     [Fact]
-    public void Biriktirici_NaN_atlar_ortalama_ve_tepeyi_hesaplar()
+    public void Accumulator_skips_NaN_and_computes_average_and_peak()
     {
         var acc = new SessionAccumulator();
         acc.Add(float.NaN, 20f, 60f, 90f);
@@ -74,7 +74,7 @@ public sealed class SessionTests
     }
 
     [Fact]
-    public void Oturumlar_kaydedilir_yarim_kalanlar_kapatilir_olaylar_sayilir()
+    public void Sessions_are_saved_unfinished_closed_events_counted()
     {
         using var temp = new TempDatabase();
         using var db = VigiloDatabase.Open(temp.Path);
@@ -106,7 +106,7 @@ public sealed class SessionTests
     }
 
     [Fact]
-    public void Yarim_kalan_oturum_son_ham_ornekte_biter()
+    public void Unfinished_session_ends_at_last_raw_sample()
     {
         using var temp = new TempDatabase();
         using var db = VigiloDatabase.Open(temp.Path);
@@ -122,7 +122,7 @@ public sealed class SessionTests
     }
 
     [Fact]
-    public void Bitis_beklenirken_Playing_false_olur()
+    public void Playing_is_false_while_waiting_for_end()
     {
         var d = new GameSessionDetector();
         long t = T0;

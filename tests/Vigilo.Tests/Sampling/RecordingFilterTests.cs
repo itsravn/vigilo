@@ -6,14 +6,14 @@ namespace Vigilo.Tests.Sampling;
 public sealed class RecordingFilterTests
 {
     [Fact]
-    public void Ozet_sensorler_kaydedilir() =>
+    public void Summary_sensors_are_recorded() =>
         Assert.True(RecordingFilter.ShouldRecord(TestSensors.GpuTemp));
 
     [Fact]
-    public void Cekirdek_basina_sensorler_diske_yazilmaz() =>
+    public void Per_core_sensors_are_not_written_to_disk() =>
         Assert.False(RecordingFilter.ShouldRecord(TestSensors.CpuCore1Load));
 
     [Fact]
-    public void Voltaj_gibi_saglik_icin_gereksiz_turler_yazilmaz() =>
+    public void Types_not_needed_for_health_like_voltage_are_not_written() =>
         Assert.False(RecordingFilter.ShouldRecord(TestSensors.CpuVoltage));
 }

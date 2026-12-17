@@ -14,7 +14,7 @@ public sealed class TrFormatTests
         Assert.Equal(expected, TrFormat.Number(value, decimals));
 
     [Fact]
-    public void NaN_ve_sonsuz_tire_olur()
+    public void NaN_and_infinity_become_dash()
     {
         Assert.Equal("–", TrFormat.Number(double.NaN, 1));
         Assert.Equal("–", TrFormat.Number(double.PositiveInfinity, 0));
@@ -31,7 +31,7 @@ public sealed class TrFormatTests
         Assert.Equal(expected, TrFormat.Compact(value));
 
     [Fact]
-    public void Yuzde_isareti_basta()
+    public void Percent_sign_comes_first()
     {
         Assert.Equal("%18", TrFormat.Percent(18.2));
         Assert.Equal("%0,2", TrFormat.Percent(0.2, 1));
@@ -40,6 +40,6 @@ public sealed class TrFormatTests
     [Theory]
     [InlineData(-0.3, 0)]
     [InlineData(-0.04, 1)]
-    public void Negatif_sifir_isaretsiz_yazilir(double value, int decimals) =>
+    public void Negative_zero_is_written_unsigned(double value, int decimals) =>
         Assert.DoesNotContain("-", TrFormat.Number(value, decimals), StringComparison.Ordinal);
 }

@@ -42,7 +42,7 @@ public sealed class SelfTestReportTests
         checks.Single(c => c.Name == name).Result;
 
     [Fact]
-    public void Butce_icindeki_saglikli_sistemde_kalan_yok()
+    public void Healthy_system_within_budget_has_no_failures()
     {
         var checks = SelfTestReport.Evaluate(Input());
         Assert.DoesNotContain(checks, c => c.Result is CheckResult.Failed or CheckResult.Warning);
@@ -63,7 +63,7 @@ public sealed class SelfTestReportTests
     }
 
     [Fact]
-    public void Yavas_panel_ve_panel_acik_butcesi()
+    public void Slow_panel_and_panel_open_budget()
     {
         var checks = SelfTestReport.Evaluate(Input(i => i with { PanelOpenMs = [400, 60, 70], PanelOpen = Phase(cpu: 2.5, peakCore: 6, ws: 130) }));
         Assert.Equal(CheckResult.Failed, Result(checks, "CPU, panel açık (tek çekirdek tepe, 2 sn pencere)"));
@@ -73,7 +73,7 @@ public sealed class SelfTestReportTests
     }
 
     [Fact]
-    public void Sinirli_modda_CPU_sicakligi_uyari_tam_erisimde_hata()
+    public void Missing_CPU_temperature_warns_in_limited_mode_fails_in_full_access()
     {
         var noCpuTemp = SelfTestProbes.From(Layout, new FakeSeries().Set(Layout.CpuLoad, 10));
         var limited = SelfTestReport.Evaluate(Input(i => i with { AccessStatus = SourceStatus.Limited, AccessDescription = "Sınırlı mod: x", Sensors = noCpuTemp }));
@@ -86,7 +86,7 @@ public sealed class SelfTestReportTests
     }
 
     [Fact]
-    public void Mantiksiz_sensor_degeri_kalir()
+    public void Nonsensical_sensor_value_fails()
     {
         var data = new FakeSeries().Set(Layout.CpuTemp, 255).Set(Layout.CpuLoad, 10);
         var checks = SelfTestReport.Evaluate(Input(i => i with { Sensors = SelfTestProbes.From(Layout, data) }));
@@ -104,7 +104,7 @@ public sealed class SelfTestReportTests
     }
 
     [Fact]
-    public void Kayit_hatasi_ve_GDI_artisi_raporlanir()
+    public void Recording_errors_and_GDI_growth_are_reported()
     {
         var checks = SelfTestReport.Evaluate(Input(i => i with { FailedTicks = 3, LastError = "disk dolu", PanelClosed = Phase(gdiStart: 20, gdiEnd: 90) }));
         Assert.Equal(CheckResult.Failed, Result(checks, "Kayıt hataları"));
@@ -113,7 +113,7 @@ public sealed class SelfTestReportTests
     }
 
     [Fact]
-    public void Rapor_kod_blogunda_ozet_ve_tum_kontrolleri_icerir()
+    public void Report_has_summary_and_all_checks_in_code_block()
     {
         var input = Input(i => i with { PanelClosed = Phase(cpu: 0.5) });
         var checks = SelfTestReport.Evaluate(input);
@@ -129,7 +129,7 @@ public sealed class SelfTestReportTests
     }
 
     [Fact]
-    public void Oyun_algilandiysa_raporda_belirtilir()
+    public void Detected_game_is_noted_in_report()
     {
         var checks = SelfTestReport.Evaluate(Input(i => i with { FullScreenMinutes = 7.5 }));
         Assert.Contains("7,5 dk tam ekran", checks.Single(c => c.Name == "Oyunda FPS").Detail, StringComparison.Ordinal);
@@ -138,10 +138,10 @@ public sealed class SelfTestReportTests
     [Theory]
     [InlineData(new double[] { 3, 1, 2 }, 2)]
     [InlineData(new double[] { 4, 1, 3, 2 }, 2.5)]
-    public void Ortanca(double[] values, double expected) => Assert.Equal(expected, SelfTestReport.Median(values));
+    public void Median(double[] values, double expected) => Assert.Equal(expected, SelfTestReport.Median(values));
 
     [Fact]
-    public void Yedi_gunluk_veritabaninda_24_saatlik_pay_degerlendirilir()
+    public void Seven_day_database_is_judged_by_its_24_hour_share()
     {
         // 7 days of raw data can be 280 MB; the 24-hour share is 40 MB → passes.
         var checks = SelfTestReport.Evaluate(Input(i => i with { LongestRunHours = 168, RawSpanHours = 168, DatabaseMb = 280 }));
@@ -149,7 +149,7 @@ public sealed class SelfTestReportTests
     }
 
     [Fact]
-    public void Yavas_ilk_acilis_ortanca_iyi_olsa_da_kalir()
+    public void Slow_first_open_fails_even_with_good_median()
     {
         var checks = SelfTestReport.Evaluate(Input(i => i with { PanelOpenMs = [180, 60, 55, 58, 62], FirstOpenIsCold = false }));
         Assert.Equal(CheckResult.Failed, Result(checks, "Panel açılışı"));
@@ -157,7 +157,7 @@ public sealed class SelfTestReportTests
     }
 
     [Fact]
-    public void Zaman_asimina_ugrayan_acilis_kalir()
+    public void Timed_out_open_fails()
     {
         var onlyTimeouts = SelfTestReport.Evaluate(Input(i => i with { PanelOpenMs = [], PanelOpenTimeouts = 5 }));
         Assert.Equal(CheckResult.Failed, Result(onlyTimeouts, "Panel açılışı"));
@@ -166,7 +166,7 @@ public sealed class SelfTestReportTests
     }
 
     [Fact]
-    public void Duraklatma_veya_erken_kapanma_olcumu_gecersiz_kilar()
+    public void Pause_or_early_close_invalidates_measurement()
     {
         var checks = SelfTestReport.Evaluate(Input(i => i with
         {
@@ -179,7 +179,7 @@ public sealed class SelfTestReportTests
     }
 
     [Fact]
-    public void Kisa_olcumde_disk_asimi_uyari_uzun_olcumde_kalir()
+    public void Disk_overrun_warns_in_short_run_fails_in_long_run()
     {
         var shortRun = SelfTestReport.Evaluate(Input(i => i with { PanelClosed = Phase(disk: 3) with { Minutes = 10 } }));
         Assert.Equal(CheckResult.Warning, Result(shortRun, "Disk yazma"));
@@ -193,7 +193,7 @@ public sealed class SelfTestReportTests
     }
 
     [Fact]
-    public void Tam_ekran_kapanmadiysa_panel_olcumleri_olculemedi_olur()
+    public void Panel_measurements_not_measured_if_fullscreen_stays_open()
     {
         var checks = SelfTestReport.Evaluate(Input(i => i with { PanelSkippedForFullScreen = true, PanelOpenMs = [], PanelOpen = null }));
         Assert.Equal(CheckResult.NotMeasured, Result(checks, "Panel açılışı"));
@@ -203,7 +203,7 @@ public sealed class SelfTestReportTests
     }
 
     [Fact]
-    public void RAM_ozel_calisma_kumesine_gore_degerlendirilir_toplam_bilgi_olarak_yazilir()
+    public void RAM_uses_private_working_set_total_is_info()
     {
         var closed = Phase(ws: 118) with { PeakPrivateWorkingSetMb = 42 };
         var checks = SelfTestReport.Evaluate(Input(i => i with { PanelClosed = closed }));
@@ -216,7 +216,7 @@ public sealed class SelfTestReportTests
     }
 
     [Fact]
-    public void Ayrinti_bolumu_bellek_ve_bilesen_surelerini_gosterir()
+    public void Details_section_shows_memory_and_component_times()
     {
         var input = Input(i => i with
         {
@@ -236,7 +236,7 @@ public sealed class SelfTestReportTests
     }
 
     [Fact]
-    public void Isitilmis_ilk_acilis_raporda_belirtilir()
+    public void Warm_first_open_is_noted_in_report()
     {
         var checks = SelfTestReport.Evaluate(Input(i => i with { PanelOpenMs = [90, 60, 55, 58, 62], FirstOpenIsCold = true, PanelPrewarmed = true }));
         var panel = checks.Single(c => c.Name == "Panel açılışı");
@@ -245,7 +245,7 @@ public sealed class SelfTestReportTests
     }
 
     [Fact]
-    public void Ornekleme_parcalari_yavastan_hizliya_en_fazla_alti_yazilir()
+    public void At_most_six_sampling_parts_are_written_slowest_first()
     {
         PartTiming[] parts =
         [
@@ -265,7 +265,7 @@ public sealed class SelfTestReportTests
     }
 
     [Fact]
-    public void Islemci_suresi_olculduyse_sureyle_birlikte_yazilir_ve_parcalar_ona_gore_siralanir()
+    public void Processor_time_is_written_and_used_for_sorting_when_measured()
     {
         var input = Input(i => i with
         {
@@ -285,7 +285,7 @@ public sealed class SelfTestReportTests
     }
 
     [Fact]
-    public void Panel_acilis_asamalari_ayrintida_yazilir()
+    public void Panel_open_phases_are_written_in_details()
     {
         var input = Input(i => i with
         {
@@ -299,7 +299,7 @@ public sealed class SelfTestReportTests
     [Theory]
     [InlineData(5.2, 8, CheckResult.Passed)] // 24 saate oranla ~37 MB
     [InlineData(2, 5, CheckResult.Failed)] // ~60 MB
-    public void Kisa_kayittan_veritabani_boyutu_oranlanir(double hours, double dbMb, CheckResult expected)
+    public void Database_size_is_extrapolated_from_short_recording(double hours, double dbMb, CheckResult expected)
     {
         var checks = SelfTestReport.Evaluate(Input(i => i with { LongestRunHours = hours, RawSpanHours = hours, DatabaseMb = dbMb }));
         Assert.Equal(expected, Result(checks, "Veritabanı boyutu (24 saat, tahmini)"));
@@ -307,7 +307,7 @@ public sealed class SelfTestReportTests
     }
 
     [Fact]
-    public void Disk_sagligi_satiri()
+    public void Disk_health_line()
     {
         var disk = new Vigilo.Core.Health.DiskSnapshot("/nvme/0", "SAMSUNG", 7f, 100f, 10f, 42f, 80f);
         var ok = SelfTestReport.Evaluate(Input(i => i with { Disks = [disk] })).Single(c => c.Name == "Disk sağlığı (NVMe)");
@@ -318,7 +318,7 @@ public sealed class SelfTestReportTests
     }
 
     [Fact]
-    public void Kisa_CPU_testinde_panel_kontrolleri_yapilmaz_ve_baslikta_belirtilir()
+    public void Short_CPU_test_skips_panel_checks_and_says_so_in_header()
     {
         var input = Input(i => i with { CpuOnly = true, PanelOpen = null, PanelOpenMs = [] });
         var checks = SelfTestReport.Evaluate(input);
@@ -330,7 +330,7 @@ public sealed class SelfTestReportTests
     }
 
     [Fact]
-    public void Tepe_penceresi_dokumu_ayrintida_yazilir()
+    public void Peak_window_breakdown_is_written_in_details()
     {
         var input = Input(i => i with
         {

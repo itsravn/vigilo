@@ -25,7 +25,7 @@ public sealed class NvmlSourceTests
     }
 
     [Fact]
-    public void LHM_ile_ayni_kimliklerle_okur()
+    public void Reads_with_same_ids_as_LHM()
     {
         using var source = new NvmlSource(new FakeNvml { PowerSupported = false });
         source.Open();
@@ -50,7 +50,7 @@ public sealed class NvmlSourceTests
     }
 
     [Fact]
-    public void Panel_duzeni_NVML_sensorlerini_bulur()
+    public void Panel_layout_finds_NVML_sensors()
     {
         using var source = new NvmlSource(new FakeNvml());
         source.Open();
@@ -61,7 +61,7 @@ public sealed class NvmlSourceTests
     [Theory]
     [InlineData(false, 1)]
     [InlineData(true, 0)]
-    public void NVML_yoksa_kullanilamaz_olur(bool initOk, int count)
+    public void Unavailable_without_NVML(bool initOk, int count)
     {
         using var source = new NvmlSource(new FakeNvml { InitOk = initOk, Count = count });
         source.Open();
@@ -71,7 +71,7 @@ public sealed class NvmlSourceTests
     }
 
     [Fact]
-    public void LHM_NVIDIA_kartini_istenince_atlar()
+    public void LHM_skips_NVIDIA_card_when_asked()
     {
         var host = new FakeLhmHost();
         var gpu = new FakeHardware("/gpu-nvidia/0", "RTX", HardwareType.GpuNvidia);

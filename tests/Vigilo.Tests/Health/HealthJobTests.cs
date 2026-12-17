@@ -17,7 +17,7 @@ public sealed class HealthJobTests
     private static HealthJob Job() => new([new RamPressureRule(), new IdleLoadRule()]);
 
     [Fact]
-    public void Gunduz_uyari_hemen_gosterilir_ve_tekrar_gosterilmez()
+    public void Daytime_warning_is_shown_immediately_and_not_again()
     {
         using var temp = new TempDatabase();
         using var db = VigiloDatabase.Open(temp.Path);
@@ -32,7 +32,7 @@ public sealed class HealthJobTests
     }
 
     [Fact]
-    public void Gece_ertelenen_uyari_sabah_gosterilir()
+    public void Warning_postponed_at_night_is_shown_in_morning()
     {
         using var temp = new TempDatabase();
         using var db = VigiloDatabase.Open(temp.Path);
@@ -45,7 +45,7 @@ public sealed class HealthJobTests
     }
 
     [Fact]
-    public void On_iki_saatten_eski_ertelenmis_uyari_gosterilmez()
+    public void Postponed_warning_older_than_twelve_hours_is_not_shown()
     {
         using var temp = new TempDatabase();
         using var db = VigiloDatabase.Open(temp.Path);
@@ -58,7 +58,7 @@ public sealed class HealthJobTests
     }
 
     [Fact]
-    public void Yeniden_baslatmadan_sonra_ayni_uyari_tekrar_gelmez()
+    public void Same_warning_does_not_return_after_restart()
     {
         using var temp = new TempDatabase();
         long t = 1_767_225_600;
@@ -72,7 +72,7 @@ public sealed class HealthJobTests
     }
 
     [Fact]
-    public void Bildirimler_kapaliysa_olay_kaydedilir_ama_gosterilmez()
+    public void With_notifications_off_event_is_recorded_but_not_shown()
     {
         using var temp = new TempDatabase();
         using var db = VigiloDatabase.Open(temp.Path);
@@ -81,7 +81,7 @@ public sealed class HealthJobTests
     }
 
     [Fact]
-    public void StorageWorker_birakilan_isi_kayit_turunda_calistirir()
+    public void StorageWorker_runs_posted_work_in_its_round()
     {
         using var temp = new TempDatabase();
         using var db = VigiloDatabase.Open(temp.Path);
@@ -99,7 +99,7 @@ public sealed class HealthJobTests
     }
 
     [Fact]
-    public void StorageWorker_kapanista_bekleyen_isleri_calistirir()
+    public void StorageWorker_runs_pending_work_on_shutdown()
     {
         using var temp = new TempDatabase();
         using var db = VigiloDatabase.Open(temp.Path);
@@ -116,7 +116,7 @@ public sealed class HealthJobTests
     }
 
     [Fact]
-    public void Ertelenen_bosta_yuk_uyarisi_bir_saatten_sonra_gosterilmez()
+    public void Postponed_idle_load_warning_is_not_shown_after_an_hour()
     {
         using var temp = new TempDatabase();
         using var db = VigiloDatabase.Open(temp.Path);
@@ -160,7 +160,7 @@ public sealed class HealthJobTests
         };
 
     [Fact]
-    public void Gunluk_gecmis_gunde_bir_kez_yuklenir()
+    public void Daily_history_is_loaded_once_a_day()
     {
         using var temp = new TempDatabase();
         using var db = VigiloDatabase.Open(temp.Path);
@@ -177,7 +177,7 @@ public sealed class HealthJobTests
     }
 
     [Fact]
-    public void Gunluk_gecmis_tam_ekranda_veya_sensor_yokken_ertelenir()
+    public void Daily_history_is_postponed_in_fullscreen_or_without_sensor()
     {
         using var temp = new TempDatabase();
         using var db = VigiloDatabase.Open(temp.Path);
@@ -194,7 +194,7 @@ public sealed class HealthJobTests
     }
 
     [Fact]
-    public void Gecmis_okunamazsa_diger_kurallar_calisir_ve_sonra_yeniden_denenir()
+    public void Other_rules_run_and_retry_later_if_history_is_unreadable()
     {
         using var temp = new TempDatabase();
         using var db = VigiloDatabase.Open(temp.Path);
