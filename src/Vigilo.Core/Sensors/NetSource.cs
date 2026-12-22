@@ -132,7 +132,9 @@ internal sealed unsafe partial class IpHelperCounters : INetCounters, IDisposabl
     private const int RefreshEvery = 15; // rounds (every 2 s: 30 s)
 
     private readonly uint[] _indices = new uint[MaxInterfaces];
-    private byte* _row = (byte*)NativeMemory.AllocZeroed(RowSize);
+    private byte* _row = RuntimeInformation.ProcessArchitecture == Architecture.X64
+        ? (byte*)NativeMemory.AllocZeroed(RowSize)
+        : null;
     private int _count;
     private int _sinceRefresh = RefreshEvery;
 
@@ -207,6 +209,14 @@ internal sealed unsafe partial class IpHelperCounters : INetCounters, IDisposabl
     }
 
     public void Dispose()
+    {
+        Free();
+        GC.SuppressFinalize(this);
+    }
+
+    ~IpHelperCounters() => Free();
+
+    private void Free()
     {
         if (_row is not null)
         {

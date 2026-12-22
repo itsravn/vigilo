@@ -238,4 +238,39 @@ public sealed class GpuThrottleTests
         Assert.Throws<ArgumentNullException>(() => ring.CopyHistory([0], times, [null!]));
         Assert.Equal(3, ring.CopyHistory([0, 1, -1], times, [new float[10], new float[3], []]));
     }
+
+    [Fact]
+    public void Battery_power_suppresses_throttling_and_baseline_learning()
+    {
+        var rule = new GpuThrottleRule();
+        var onBattery = Input(100, 30, slowTemp: 88f) with { OnBattery = true };
+        Assert.Null(Run(rule, onBattery));
+        Assert.True(float.IsNaN(rule.NormalClock));
+    }
+
+    [Fact]
+    public void HealthJob_persists_and_restores_learned_clock_and_power_across_restarts()
+    {
+        using var temp = new TempDatabase();
+        using (var db = Vigilo.Storage.VigiloDatabase.Open(temp.Path))
+        {
+            var first = new GpuThrottleRule();
+            var job = new Vigilo.Storage.HealthJob([first]);
+            job.Run(db, Input(), new NotificationSettings(), new TimeOnly(14, 0));
+            Assert.Equal(2500f, first.NormalClock);
+            Assert.Equal(80f, first.MaxPower);
+        }
+
+        using (var reopened = Vigilo.Storage.VigiloDatabase.Open(temp.Path))
+        {
+            var second = new GpuThrottleRule();
+            var job = new Vigilo.Storage.HealthJob([second]);
+            // Even when the whole window is throttled right after restart, restored baseline catches it.
+            var allSlow = Input(0, Window, slowClock: 1500f, slowTemp: 88f);
+            job.Run(reopened, allSlow, new NotificationSettings(), new TimeOnly(14, 0));
+            Assert.Equal(2500f, second.NormalClock);
+            Assert.Equal(80f, second.MaxPower);
+            Assert.Equal(1, Vigilo.Storage.EventQuery.Count(reopened.Connection, HealthKind.Throttling, 0, Now + 1000));
+        }
+    }
 }

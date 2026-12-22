@@ -128,7 +128,7 @@ internal sealed class DiagnosticCopier(Dispatcher dispatcher, RingBuffer ring, F
         return DiagnosticReport.Build(input, layout(), ring);
     }
 
-    private static List<ProcessSnapshot> Snapshot()
+    internal static List<ProcessSnapshot> Snapshot()
     {
         var processes = Process.GetProcesses();
         var list = new List<ProcessSnapshot>(processes.Length);

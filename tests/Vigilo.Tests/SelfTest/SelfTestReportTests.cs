@@ -97,7 +97,7 @@ public sealed class SelfTestReportTests
     [InlineData(0.5, 1, CheckResult.NotMeasured)]
     [InlineData(24.1, 40, CheckResult.Passed)]
     [InlineData(30, 70, CheckResult.Failed)]
-    public void Yirmi_dort_saat_kriteri(double runHours, double dbMb, CheckResult expected)
+    public void Twenty_four_hour_continuity_criterion(double runHours, double dbMb, CheckResult expected)
     {
         var checks = SelfTestReport.Evaluate(Input(i => i with { LongestRunHours = runHours, RawSpanHours = runHours, DatabaseMb = dbMb }));
         Assert.Equal(expected, Result(checks, "24 saat kesintisiz kayıt"));

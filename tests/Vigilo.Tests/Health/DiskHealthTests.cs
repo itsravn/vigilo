@@ -157,7 +157,7 @@ public sealed class DiskHealthTests
     [InlineData("/ssd/0", float.NaN, 70f)]
     [InlineData("/hdd/0", float.NaN, 55f)]
     [InlineData("/nvme/0", 255f, 70f)] // nonsensical value is ignored
-    public void Sicaklik_esigi_once_diskin_kendi_degeri(string key, float warning, float expected) =>
+    public void Temperature_threshold_prefers_drive_warning_value(string key, float warning, float expected) =>
         Assert.Equal(expected, DiskHealthRule.HotTemp(new DiskSnapshot(key, "", float.NaN, float.NaN, float.NaN, 40f, warning)));
 
     [Fact]

@@ -375,7 +375,7 @@ public sealed class HistoryQueryTests
     [InlineData(0, 24 * 30, HistoryResolution.Hour)]
     [InlineData(10 * 24, 1, HistoryResolution.Minute)]   // 1 hour, 10 days ago: raw data deleted
     [InlineData(100 * 24, 24, HistoryResolution.Hour)]   // 1 day, 100 days ago: minute data deleted
-    public void Cozunurluk_aralik_ve_veri_yasina_gore_secilir(int hoursAgo, int rangeHours, HistoryResolution expected)
+    public void Resolution_is_chosen_by_range_and_data_age(int hoursAgo, int rangeHours, HistoryResolution expected)
     {
         long now = T0 + (200 * Day);
         long from = now - (hoursAgo * 3600L) - (rangeHours * 3600L);

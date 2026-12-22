@@ -110,6 +110,9 @@ public sealed record HealthInput(
 
     public float[] GpuPower { get; init; } = [];
 
+    /// <summary>True when running on laptop battery power (throttling rule is suppressed on battery).</summary>
+    public bool OnBattery { get; init; }
+
     /// <summary>The window the rules look at.</summary>
     public const int WindowSeconds = 600;
 

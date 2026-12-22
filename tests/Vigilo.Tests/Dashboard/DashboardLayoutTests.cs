@@ -106,4 +106,35 @@ public sealed class DashboardLayoutTests
         Assert.Equal("NVIDIA GeForce RTX 4060", layout.GpuName);
         Assert.Equal(1, layout.GpuTemp);
     }
+
+    [Fact]
+    public void APU_and_discrete_AMD_picks_discrete_AMD()
+    {
+        var sensors = new List<SensorInfo>
+        {
+            new("/gpu-amd/0/temperature/0", HardwareKind.Gpu, "AMD Radeon(TM) Graphics", SensorKind.Temperature, "GPU Core", "°C"),
+            new("/gpu-amd/1/temperature/0", HardwareKind.Gpu, "AMD Radeon RX 7800 XT", SensorKind.Temperature, "GPU Core", "°C"),
+        };
+        var layout = DashboardLayout.Resolve(sensors);
+        Assert.Equal("AMD Radeon RX 7800 XT", layout.GpuName);
+        Assert.Equal(1, layout.GpuTemp);
+    }
+
+    [Fact]
+    public void Physical_RAM_is_preferred_over_virtual_memory_listed_first()
+    {
+        var sensors = new List<SensorInfo>
+        {
+            new("/vram/data/2", HardwareKind.Memory, "Virtual Memory", SensorKind.Data, "Memory Used", "GB"),
+            new("/vram/data/3", HardwareKind.Memory, "Virtual Memory", SensorKind.Data, "Memory Available", "GB"),
+            new("/vram/load/1", HardwareKind.Memory, "Virtual Memory", SensorKind.Load, "Memory", "%"),
+            new("/ram/data/0", HardwareKind.Memory, "Total Memory", SensorKind.Data, "Memory Used", "GB"),
+            new("/ram/data/1", HardwareKind.Memory, "Total Memory", SensorKind.Data, "Memory Available", "GB"),
+            new("/ram/load/0", HardwareKind.Memory, "Total Memory", SensorKind.Load, "Memory", "%"),
+        };
+        var layout = DashboardLayout.Resolve(sensors);
+        Assert.Equal(3, layout.RamUsed);
+        Assert.Equal(4, layout.RamAvailable);
+        Assert.Equal(5, layout.RamLoad);
+    }
 }

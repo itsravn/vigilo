@@ -52,17 +52,21 @@ internal sealed class TrayApp : IPanelHost, ISelfTestHost, IDisposable
     private (TrayIndicator Indicator, bool Paused)? _shown;
     private MenuItem? _pauseItem;
     private MenuItem? _autostartItem;
+    private MenuItem? _updateItem;
     private readonly List<MenuItem> _metricItems = [];
     private bool _disposed;
     private SelfTestRunner? _selfTest;
     private bool _panelEverOpened;
     private FlyoutWindow? _prewarmPanel;
     private DispatcherTimer? _healthTimer;
+    private DispatcherTimer? _updateTimer;
+    private AppUpdater? _updater;
     private HealthSensors _healthSensors = HealthSensors.None;
     private readonly HealthJob _health = new([new RamPressureRule(), new IdleLoadRule(), new TempDriftRule(), new GpuThrottleRule(), new DiskHealthRule()]);
 
     // Slow tier: the NVMe health log is read every 10 min from Windows' storage driver (without LHM).
     private readonly DiskHealthReader _disks = new(NvmeHealthReader.Read);
+    private IReadOnlyList<DiskSnapshot> _latestDisks = [];
     private bool _panelPrewarmed;
 
     // Game sessions: detection and accumulation on the UI timer (icon tick), recording on the StorageWorker.
@@ -128,6 +132,21 @@ internal sealed class TrayApp : IPanelHost, ISelfTestHost, IDisposable
     }
 
     public IReadOnlyList<string?> HistoryKeys { get; private set; } = [null, null, null, null];
+
+    public IReadOnlyList<DiskSnapshot> LatestDisks => Volatile.Read(ref _latestDisks);
+
+    public UpdateInfo? AvailableUpdate => _updater?.Available;
+
+    public bool UpdateBusy => _updater?.Busy == true;
+
+    public string? UpdateStatus => _updater?.StatusText;
+
+    public event Action? UpdateStateChanged;
+
+    public void CheckForUpdates() =>
+        _updater?.StartCheck(manual: true, fullScreen: NativeMethods.IsFullScreenAppRunning(), inQuietHours: false);
+
+    public void InstallUpdate() => _updater?.StartInstall();
 
     public bool FullAccess => _lhm.Status == SourceStatus.Full;
 
@@ -282,6 +301,10 @@ internal sealed class TrayApp : IPanelHost, ISelfTestHost, IDisposable
 
         _dispatcher = app.Dispatcher;
         _copier = new DiagnosticCopier(app.Dispatcher, Ring, () => Layout, () => AccessLong);
+        _updater = new AppUpdater(app.Dispatcher, () => _settings, SaveSettings, Notify, () => Shutdown(app));
+        _updater.StateChanged += () => UpdateStateChanged?.Invoke();
+        ThreadPool.QueueUserWorkItem(_ => AppUpdater.CleanupStaging());
+        NativeMethods.AllowTaskbarCreatedMessage();
         _icon = new TaskbarIcon
         {
             NoLeftClickDelay = true,
@@ -318,6 +341,12 @@ internal sealed class TrayApp : IPanelHost, ISelfTestHost, IDisposable
         {
             _icon.ShowNotification("Vigilo sınırlı modda", _lhm.StatusDetail ?? "Bazı sensörler okunamıyor.", NotificationIcon.Info);
             SaveSettings(_settings with { LimitedModeNoticeShown = true });
+        }
+
+        if (!_exitAfterSelfTest)
+        {
+            ScheduleTrayHint();
+            ScheduleUpdateCheck();
         }
 
         // The Task Scheduler query can take ~100 ms; it is looked up in the background before the menu opens.
@@ -363,6 +392,61 @@ internal sealed class TrayApp : IPanelHost, ISelfTestHost, IDisposable
 
     private static readonly TimeSpan PrewarmDelay = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan PrewarmRetry = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan TrayHintDelay = TimeSpan.FromSeconds(3);
+    private static readonly TimeSpan FirstUpdateCheckDelay = TimeSpan.FromSeconds(45);
+    private static readonly TimeSpan UpdateCheckPollInterval = TimeSpan.FromHours(1);
+
+    private void ScheduleTrayHint()
+    {
+        if (_settings.TrayHintShown)
+        {
+            return;
+        }
+
+        var timer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TrayHintDelay };
+        timer.Tick += (_, _) =>
+        {
+            timer.Stop();
+            if (_disposed || _settings.TrayHintShown)
+            {
+                return;
+            }
+
+            if (!NativeMethods.IsFullScreenAppRunning())
+            {
+                Notify(
+                    "Vigilo sistem tepsisinde çalışıyor",
+                    "Sağ alttaki ^ menüsünden Vigilo simgesini görev çubuğuna sürükleyip sabitleyebilirsin.",
+                    warning: false);
+                SaveSettings(_settings with { TrayHintShown = true });
+            }
+        };
+        timer.Start();
+    }
+
+    private void ScheduleUpdateCheck()
+    {
+        _updateTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = FirstUpdateCheckDelay };
+        _updateTimer.Tick += (_, _) =>
+        {
+            _updateTimer.Interval = UpdateCheckPollInterval;
+            if (_disposed || _exitAfterSelfTest || SelfTestRunning)
+            {
+                return;
+            }
+
+            bool fullScreen = NativeMethods.IsFullScreenAppRunning();
+            long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            if (!UpdateCheck.ShouldAutoCheck(_settings.AutoCheckUpdates, _settings.LastUpdateCheckUnix, now, fullScreen))
+            {
+                return;
+            }
+
+            bool quiet = NotificationPolicy.InQuietHours(_settings.Notifications, TimeOnly.FromDateTime(DateTime.Now));
+            _updater?.StartCheck(manual: false, fullScreen: fullScreen, inQuietHours: quiet);
+        };
+        _updateTimer.Start();
+    }
 
     /// <summary>If the off-screen window is not drawn for any reason, it is closed after at most this long.</summary>
     private static readonly TimeSpan PrewarmTimeout = TimeSpan.FromSeconds(5);
@@ -608,13 +692,20 @@ internal sealed class TrayApp : IPanelHost, ISelfTestHost, IDisposable
         // Gamepad input is not reflected in GetLastInputInfo: if a gamepad was used since the last evaluation, the user is not idle.
         double idle = NativeMethods.GamepadUsedSinceLastCheck() ? 0 : NativeMethods.UserIdleSeconds();
         bool fullScreen = NativeMethods.IsFullScreenAppRunning();
+        bool onBattery = NativeMethods.IsOnBattery();
         var settings = _settings.Notifications;
         var sensors = _healthSensors;
         var dispatcher = _dispatcher;
         _storage.Post(db =>
         {
+            var disks = _disks.Read();
+            if (disks is not null)
+            {
+                Volatile.Write(ref _latestDisks, disks);
+            }
+
             var input = HealthInput.From(Ring, sensors, DateTimeOffset.UtcNow.ToUnixTimeSeconds(), idle, fullScreen)
-                with { Disks = _disks.Read() };
+                with { Disks = disks, OnBattery = onBattery };
             var show = _health.Run(db, input, settings, TimeOnly.FromDateTime(DateTime.Now));
             if (show.Count > 0)
             {
@@ -758,6 +849,14 @@ internal sealed class TrayApp : IPanelHost, ISelfTestHost, IDisposable
         open.Click += (_, _) => OpenPanel();
         menu.Items.Add(open);
 
+        var taskMgr = new MenuItem { Header = "Görev Yöneticisi" };
+        taskMgr.Click += (_, _) => NativeMethods.OpenTaskManager();
+        menu.Items.Add(taskMgr);
+
+        _updateItem = new MenuItem { Header = "Güncelle", FontWeight = FontWeights.SemiBold, Visibility = Visibility.Collapsed };
+        _updateItem.Click += (_, _) => InstallUpdate();
+        menu.Items.Add(_updateItem);
+
         _pauseItem = new MenuItem { Header = "Duraklat" };
         _pauseItem.Click += (_, _) => TogglePause();
         menu.Items.Add(_pauseItem);
@@ -807,6 +906,20 @@ internal sealed class TrayApp : IPanelHost, ISelfTestHost, IDisposable
         menu.Opened += (_, _) =>
         {
             _pauseItem.Header = Paused ? "Devam et" : "Duraklat";
+            if (_updateItem is not null)
+            {
+                if (AvailableUpdate is { } upd)
+                {
+                    _updateItem.Header = UpdateBusy ? (UpdateStatus ?? "Güncelleniyor…") : "Güncelle (" + upd.Tag + ")";
+                    _updateItem.IsEnabled = !UpdateBusy;
+                    _updateItem.Visibility = Visibility.Visible;
+                }
+                else
+                {
+                    _updateItem.Visibility = Visibility.Collapsed;
+                }
+            }
+
             foreach (var item in _metricItems)
             {
                 item.IsChecked = item.Tag is IconMetric m && m == _settings.IconMetric;
@@ -891,6 +1004,7 @@ internal sealed class TrayApp : IPanelHost, ISelfTestHost, IDisposable
     {
         _timer?.Stop();
         _healthTimer?.Stop();
+        _updateTimer?.Stop();
         _prewarmPanel?.CloseOnce();
         _panel?.CloseOnce();
         if (_session.Active)

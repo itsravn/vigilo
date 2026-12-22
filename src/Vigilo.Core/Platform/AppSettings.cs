@@ -13,6 +13,18 @@ public sealed record AppSettings
     /// <summary>Whether the limited-mode notice has been shown once (so it does not repeat on every start).</summary>
     public bool LimitedModeNoticeShown { get; init; }
 
+    /// <summary>Whether the Windows 11 hidden tray-icon (^) tip has been shown once.</summary>
+    public bool TrayHintShown { get; init; }
+
+    /// <summary>Check GitHub Releases once a day for a newer version number (no personal data is sent).</summary>
+    public bool AutoCheckUpdates { get; init; } = true;
+
+    /// <summary>UTC Unix seconds of the last successful update check.</summary>
+    public long LastUpdateCheckUnix { get; init; }
+
+    /// <summary>Release tag ("vX.Y.Z") for which a notification was already shown.</summary>
+    public string? LastNotifiedVersion { get; init; }
+
     /// <summary>Notification settings for health warnings.</summary>
     public NotificationSettings Notifications { get; init; } = new();
 

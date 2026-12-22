@@ -22,10 +22,12 @@ internal sealed class HistoryView : StackPanel
     private readonly Theme _theme;
     private readonly string _databasePath;
     private readonly IReadOnlyList<string?> _keys;
+    private readonly Func<IReadOnlyList<DiskSnapshot>> _getDisks;
     private readonly Dispatcher _dispatcher;
     private readonly Button[] _rangeButtons = new Button[3];
     private readonly Sparkline[] _charts = new Sparkline[4];
     private readonly TextBlock[] _peaks = new TextBlock[4];
+    private readonly StackPanel _disks = new();
     private readonly StackPanel _sessions = new();
     private readonly StackPanel _events = new();
     private readonly TextBlock _status = new() { FontSize = 11, Margin = new Thickness(2, 4, 0, 0) };
@@ -33,11 +35,12 @@ internal sealed class HistoryView : StackPanel
     private int _generation;
 
     /// <param name="keys">Sensor keys in chart order (GPU temperature, CPU temperature, GPU load, CPU load); null if missing.</param>
-    public HistoryView(Theme theme, string databasePath, IReadOnlyList<string?> keys)
+    public HistoryView(Theme theme, string databasePath, IReadOnlyList<string?> keys, Func<IReadOnlyList<DiskSnapshot>> getDisks)
     {
         _theme = theme;
         _databasePath = databasePath;
         _keys = keys;
+        _getDisks = getDisks;
         _dispatcher = Dispatcher;
         _status.Foreground = theme.Sub;
 
@@ -73,6 +76,8 @@ internal sealed class HistoryView : StackPanel
         Children.Add(charts);
 
         var lists = new StackPanel();
+        lists.Children.Add(Section("Disk sağlığı (NVMe)"));
+        lists.Children.Add(_disks);
         lists.Children.Add(Section("Son oyun oturumları"));
         lists.Children.Add(_sessions);
         lists.Children.Add(Section("Sağlık olayları (30 gün)"));
@@ -150,6 +155,7 @@ internal sealed class HistoryView : StackPanel
         _status.Visibility = any ? Visibility.Collapsed : Visibility.Visible;
 
         var zone = TimeZoneInfo.Local;
+        RenderDisks();
         _sessions.Children.Clear();
         foreach (var session in data.Sessions)
         {
@@ -176,6 +182,42 @@ internal sealed class HistoryView : StackPanel
         if (data.Events.Count == 0)
         {
             _events.Children.Add(Empty("Son 30 günde sağlık olayı yok."));
+        }
+    }
+
+    private void RenderDisks()
+    {
+        _disks.Children.Clear();
+        var disks = _getDisks();
+        if (disks.Count == 0)
+        {
+            _disks.Children.Add(Empty("NVMe disk bilgisi yok (yönetici yetkisi gerekir veya ilk okuma bekleniyor)."));
+            return;
+        }
+
+        foreach (var d in disks)
+        {
+            string name = string.IsNullOrEmpty(d.Name) ? "NVMe Disk" : d.Name;
+            var parts = new List<string>(3);
+            if (!float.IsNaN(d.PercentageUsed))
+            {
+                parts.Add("Ömür %" + TrFormat.Number(d.PercentageUsed, 0));
+            }
+
+            if (!float.IsNaN(d.AvailableSpare))
+            {
+                parts.Add("Yedek %" + TrFormat.Number(d.AvailableSpare, 0));
+            }
+
+            if (!float.IsNaN(d.Temperature))
+            {
+                parts.Add(TrFormat.Number(d.Temperature, 0) + " °C");
+            }
+
+            bool warn = d.PercentageUsed >= 70f
+                || (!float.IsNaN(d.AvailableSpare) && d.SpareThreshold > 0 && d.AvailableSpare < d.SpareThreshold)
+                || d.Temperature >= Vigilo.Core.Health.Rules.DiskHealthRule.HotTemp(d);
+            _disks.Children.Add(Row(name, string.Join(" · ", parts), warn ? _theme.Warm : _theme.Ok));
         }
     }
 

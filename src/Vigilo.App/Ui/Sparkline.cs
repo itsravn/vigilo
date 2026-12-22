@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Media;
+using Vigilo.Core.Dashboard;
 
 namespace Vigilo.App.Ui;
 
@@ -74,43 +75,39 @@ internal sealed class Sparkline : FrameworkElement
             return;
         }
 
+        var segments = SparklineSegments.Find(_values.AsSpan(0, _count));
+        if (segments.Count == 0)
+        {
+            return;
+        }
+
         var line = new StreamGeometry();
         var area = new StreamGeometry();
         using (var lc = line.Open())
         using (var ac = area.Open())
         {
-            bool open = false;
-            double firstX = 0, lastX = 0;
-            for (int i = 0; i < _count; i++)
+            foreach (var seg in segments)
             {
-                float v = _values[i];
-                if (float.IsNaN(v))
+                double firstX = seg.Start * w / (_count - 1);
+                double lastX = seg.End * w / (_count - 1);
+                for (int i = seg.Start; i <= seg.End; i++)
                 {
-                    continue;
+                    double x = i * w / (_count - 1);
+                    double norm = Math.Clamp((_values[i] - _min) / (_max - _min), 0, 1);
+                    var p = new Point(x, h - 1 - (norm * (h - 2)));
+                    if (i == seg.Start)
+                    {
+                        lc.BeginFigure(p, false, false);
+                        ac.BeginFigure(new Point(x, h), true, true);
+                        ac.LineTo(p, false, false);
+                    }
+                    else
+                    {
+                        lc.LineTo(p, true, true);
+                        ac.LineTo(p, false, false);
+                    }
                 }
 
-                double x = i * w / (_count - 1);
-                double norm = Math.Clamp((v - _min) / (_max - _min), 0, 1);
-                var p = new Point(x, h - 1 - (norm * (h - 2)));
-                if (!open)
-                {
-                    lc.BeginFigure(p, false, false);
-                    ac.BeginFigure(new Point(x, h), true, true);
-                    ac.LineTo(p, false, false);
-                    firstX = x;
-                    open = true;
-                }
-                else
-                {
-                    lc.LineTo(p, true, true);
-                    ac.LineTo(p, false, false);
-                }
-
-                lastX = x;
-            }
-
-            if (open)
-            {
                 ac.LineTo(new Point(lastX, h), false, false);
                 ac.LineTo(new Point(firstX, h), false, false);
             }

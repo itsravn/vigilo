@@ -87,7 +87,7 @@ public sealed class BatchWriter : ISampleSink
             var batch = _front;
             if (batch.Count == batch.Capacity)
             {
-                _droppedTicks++;
+                Interlocked.Increment(ref _droppedTicks);
                 return;
             }
 

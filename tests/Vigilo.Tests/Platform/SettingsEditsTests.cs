@@ -19,7 +19,7 @@ public sealed class SettingsEditsTests
     [InlineData(8 * 60, 8)]
     [InlineData(-10, 0)]
     [InlineData(5000, 23)]
-    public void Kayitli_dakika_saate_cevrilir(int minute, int hour) => Assert.Equal(hour, SettingsEdits.HourOf(minute));
+    public void Saved_minute_converts_to_hour(int minute, int hour) => Assert.Equal(hour, SettingsEdits.HourOf(minute));
 
     [Fact]
     public void Info_level_choice_changes_minimum_severity()

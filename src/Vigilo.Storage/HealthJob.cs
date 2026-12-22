@@ -10,8 +10,14 @@ namespace Vigilo.Storage;
 /// </summary>
 public sealed class HealthJob(IReadOnlyList<IHealthRule> rules)
 {
+    internal const string NormalClockMetaKey = "gpu_normal_clock_x10";
+    internal const string MaxPowerMetaKey = "gpu_max_power_x10";
+
     private Dictionary<string, RuleState>? _states;
     private long _lastDailyDay = -1;
+    private bool _baselinesLoaded;
+    private long _savedNormalClockX10;
+    private long _savedMaxPowerX10;
 
     /// <summary>
     /// A postponed warning is shown at most this late; older ones only stay in the log. Idle load describes a momentary
@@ -28,6 +34,7 @@ public sealed class HealthJob(IReadOnlyList<IHealthRule> rules)
         ArgumentNullException.ThrowIfNull(settings);
         var store = new HealthStore(db);
         _states ??= store.LoadStates();
+        RestoreThrottleBaselines(db);
 
         // Daily rules (temperature drift) run once a day with the minute history. While fullscreen (a game) this read is
         // postponed; a day only counts as done after a successful evaluation. If the clock is set back
@@ -66,6 +73,8 @@ public sealed class HealthJob(IReadOnlyList<IHealthRule> rules)
             _lastDailyDay = day;
         }
 
+        SaveThrottleBaselines(db);
+
         var result = HealthEngine.Process(findings, _states, input.NowUnix);
         store.Save(result);
         foreach (var state in result.States)
@@ -98,5 +107,57 @@ public sealed class HealthJob(IReadOnlyList<IHealthRule> rules)
         // Marked in one transaction; if it fails halfway none are marked and it is retried next round.
         store.MarkNotified(done);
         return show;
+    }
+
+    private void RestoreThrottleBaselines(VigiloDatabase db)
+    {
+        if (_baselinesLoaded)
+        {
+            return;
+        }
+
+        _baselinesLoaded = true;
+        _savedNormalClockX10 = db.GetMeta(NormalClockMetaKey, 0);
+        _savedMaxPowerX10 = db.GetMeta(MaxPowerMetaKey, 0);
+        float clock = _savedNormalClockX10 > 0 ? _savedNormalClockX10 / 10f : float.NaN;
+        float power = _savedMaxPowerX10 > 0 ? _savedMaxPowerX10 / 10f : float.NaN;
+        foreach (var rule in rules)
+        {
+            if (rule is Core.Health.Rules.GpuThrottleRule throttle)
+            {
+                throttle.RestoreBaseline(clock, power);
+            }
+        }
+    }
+
+    private void SaveThrottleBaselines(VigiloDatabase db)
+    {
+        foreach (var rule in rules)
+        {
+            if (rule is not Core.Health.Rules.GpuThrottleRule throttle)
+            {
+                continue;
+            }
+
+            if (throttle.NormalClock > 0)
+            {
+                long encoded = (long)Math.Round(throttle.NormalClock * 10f);
+                if (encoded > _savedNormalClockX10)
+                {
+                    db.SetMeta(NormalClockMetaKey, encoded);
+                    _savedNormalClockX10 = encoded;
+                }
+            }
+
+            if (throttle.MaxPower > 0)
+            {
+                long encoded = (long)Math.Round(throttle.MaxPower * 10f);
+                if (encoded > _savedMaxPowerX10)
+                {
+                    db.SetMeta(MaxPowerMetaKey, encoded);
+                    _savedMaxPowerX10 = encoded;
+                }
+            }
+        }
     }
 }

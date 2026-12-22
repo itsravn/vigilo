@@ -16,9 +16,9 @@ Early measurements (RTX 4050 Laptop, i7-13700H, no PawnIO, `--cputest`):
 Cause: LibreHardwareMonitor's NVIDIA path. With NVML it measures PCIe traffic twice per tick (each is a 20 ms sample
 according to NVIDIA's documentation), and NVAPI and D3DKMT calls account for the remaining ~14 ms.
 
-Fix: a lightweight `NvmlSource` that reads NVIDIA cards directly through NVML (temperature, load, memory, power,
-clocks, fan; no PCIe counters). `nvml.dll` is loaded only from `System32` by full path. LHM skips NVIDIA hardware;
-AMD and Intel stay on LHM.
+Fix: a lightweight `NvmlSource` that reads NVIDIA cards directly through NVML (temperature, GPU/memory load, memory
+used/total, graphics/memory clocks, power; no PCIe counters). `nvml.dll` is loaded only from `System32` by full path.
+LHM skips NVIDIA hardware; AMD and Intel stay on LHM.
 
 Result with the NVML reader and the NVMe disk reader:
 

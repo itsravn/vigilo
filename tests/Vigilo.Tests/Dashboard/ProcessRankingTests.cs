@@ -45,4 +45,32 @@ public sealed class ProcessRankingTests
         Assert.Equal(100, top[0].CpuPercent);
         Assert.Equal(0, top[1].CpuPercent);
     }
+
+    [Fact]
+    public void Grouped_CPU_sums_multi_process_apps_and_ranks_them()
+    {
+        var before = new[] { P(1, "chrome", 100, 200), P(2, "chrome", 50, 300), P(3, "game", 0, 1000) };
+        var after = new[] { P(1, "chrome", 500, 250), P(2, "chrome", 450, 350), P(3, "game", 400, 1000) };
+
+        var top = ProcessRanking.TopByCpuGrouped(before, after, TimeSpan.FromSeconds(1), processorCount: 4, count: 5);
+
+        Assert.Equal(2, top.Count);
+        Assert.Equal("chrome", top[0].Name);
+        Assert.Equal(2, top[0].Instances);
+        Assert.Equal(20, top[0].CpuPercent, 3); // (400 + 400) ms / 1 s / 4 cores
+        Assert.Equal(600, top[0].MemoryMb, 3);
+        Assert.Equal("game", top[1].Name);
+        Assert.Equal(10, top[1].CpuPercent, 3);
+    }
+
+    [Fact]
+    public void Grouped_memory_sums_working_set_and_skips_idle()
+    {
+        var snap = new[] { P(0, "Idle", 0, 9999), P(1, "chrome", 0, 400), P(2, "chrome", 0, 600), P(3, "Code", 0, 700) };
+        var top = ProcessRanking.TopByMemoryGrouped(snap, count: 2);
+
+        Assert.Equal(2, top.Count);
+        Assert.Equal(("chrome", 1000.0, 2), (top[0].Name, top[0].MemoryMb, top[0].Instances));
+        Assert.Equal(("Code", 700.0, 1), (top[1].Name, top[1].MemoryMb, top[1].Instances));
+    }
 }

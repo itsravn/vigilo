@@ -35,7 +35,7 @@ jobs:
         run: |
           if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
 
-      - name: Paket
+      - name: Package
         shell: pwsh
         env:
           INPUT_VERSION: ${{ github.event.inputs.version }}
@@ -50,12 +50,13 @@ jobs:
           path: |
             artifacts/installer/*.exe
             artifacts/*.zip
+            artifacts/SHA256SUMS.txt
 
-      - name: Taslak Release
+      - name: Draft Release
         if: github.ref_type == 'tag'
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create $env:GITHUB_REF_NAME --draft --title "Vigilo $env:VIGILO_VERSION" --generate-notes `
-            (Get-ChildItem artifacts/installer/*.exe).FullName (Get-ChildItem artifacts/*.zip).FullName
+            (Get-ChildItem artifacts/installer/*.exe).FullName (Get-ChildItem artifacts/*.zip).FullName (Get-Item artifacts/SHA256SUMS.txt).FullName

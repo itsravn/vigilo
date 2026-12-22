@@ -8,7 +8,7 @@ into health warnings, all inside a strict CPU, memory and disk budget.
 - **One click away:** clicking the tray icon opens a small panel above the clock. There is no main window.
 - **Health, not just numbers:** long-term trends and warnings such as temperature drift, throttling, disk wear and
   memory pressure.
-- **Private:** everything stays on your PC. No telemetry, no network access.
+- **Private:** everything stays on your PC. No telemetry; optional daily version check queries GitHub Releases only (can be disabled in Settings).
 - **Out of scope:** fan control, overclocking, RGB and in-game overlays. They are risky and heavy.
 
 ## Why another monitor?
@@ -69,8 +69,9 @@ layouts(id, sensor_ids BLOB)                                   -- column layout 
 samples_raw(ts INTEGER PK, layout_id, data BLOB)               -- 7 days; one row per tick, float32 array
 samples_min(sensor_id, hour_ts, data BLOB)                     -- 90 days; per sensor-hour, 60 x (avg, min, max)
 samples_hour(ts, sensor_id, avg, min, max)                     -- forever
-events(ts, kind, severity, sensor_id, message)                 -- health events
-sessions(id, start_ts, end_ts, process_name, summary_json)     -- game sessions
+events(id, ts, kind, severity, sensor_id, message, rule_key, end_ts, value, reference, notified) -- health events
+health_state(rule_key, active, since_ts, last_fired_ts, inactive_since)                          -- persistent rule states
+sessions(id, start_ts, end_ts, process_name, cpu_*, gpu_*, throttles, incomplete)                -- game sessions
 ```
 
 The first design (one row per sensor, keyed by `(sensor_id, ts)`) caused about 44 MB of disk writes per hour with
@@ -86,13 +87,13 @@ at most one warning in a normal week.
 
 | Rule | Condition |
 | --- | --- |
-| Memory pressure | Memory use at or above 90 % in 15 of the last 20 minutes |
-| Abnormal idle load | User idle for at least 10 minutes while the GPU stays above 30 % for 15 minutes |
-| Temperature drift | Same load bucket, last 7 days vs. the previous 4 weeks: more than 5 °C warmer, with at least 3 hours of data on both sides. Evaluated once a day |
-| GPU throttling | GPU clock drops below 85 % of normal for at least 20 s while load is at or above 90 % (thermal / power / other). Recorded, no notification by default |
-| Disk health | NVMe wear at 70 / 90 / 100 %, spare capacity below 10 %, temperature at or above 70 °C for 3 readings |
+| Memory pressure | Physical RAM or commit use at or above 90 % in at least 80 % of the last 10 minutes (min 5 min of data) |
+| Abnormal idle load | User idle for at least 10 minutes (and no fullscreen app) while the GPU stays at or above 30 % in at least 80 % of the last 10 minutes |
+| Temperature drift | Same load bucket (50–100 %), last 7 days vs. the previous 4 weeks: more than 5 °C warmer, with at least 3 hours of data on both sides. Evaluated once a day |
+| GPU throttling | GPU clock drops below 85 % of normal for at least 20 s while load is at or above 90 % (thermal / power / other). Recorded as Info, no notification by default |
+| Disk health | NVMe wear at 70 / 90 / 100 %, spare capacity below the drive's own critical threshold, temperature at or above the drive's warning threshold (fallback 70 °C SSD / 55 °C HDD) for 3 consecutive readings |
 
-- The same warning is shown at most once every 24 hours.
+- Cooldown prevents repeat alerts for the same key (24 hours for RAM pressure, idle load and disk temperature; ~6.5 days for temperature drift; 7 days for disk spare; 30 days for disk wear).
 - Quiet hours (default 23:00-08:00) and fullscreen apps postpone notifications; they are shown afterwards.
 - Rules are evaluated every 10 minutes (drift once a day).
 
@@ -117,7 +118,7 @@ Measured on an RTX 4050 Laptop with an i7-13700H: 0.02 % average CPU, 39 MB memo
 - LHM only enables the hardware types that are needed, and only fast-tier hardware is updated every tick.
 - Process priority is `BelowNormal`, the collector thread is `Lowest`, and EcoQoS (Efficiency Mode) is enabled on
   Windows 11.
-- When the panel closes, its window is destroyed and the working set is trimmed.
+- When the panel closes, its window is destroyed so no UI tree remains in memory (the working set is not artificially trimmed).
 - While a fullscreen app is running, the tray icon refreshes every 10 seconds instead of every 2. Recording continues.
 
 ## Risks
@@ -126,7 +127,7 @@ Measured on an RTX 4050 Laptop with an i7-13700H: 0.02 % average CPU, 39 MB memo
 | --- | --- | --- |
 | PawnIO not installed | CPU temperature and some motherboard sensors cannot be read | Limited mode. GPU data is still read through driver APIs |
 | Anti-cheat software (Vanguard, EAC) | A game might refuse to start | No overlay, no injection |
-| Runs with administrator rights | A vulnerability would have a bigger impact | No network access, installed under `Program Files`, DLLs load only from the app folder |
+| Runs with administrator rights | A vulnerability would have a bigger impact | No telemetry, installed under `Program Files`, OS DLLs locked to `System32`, updates require user click + SHA-256 verification |
 | LHM pre-release API changes | Build breaks or sensor names change | Versions are pinned centrally in `Directory.Packages.props` |
 | Sensors differ between motherboards | False alarms | Baselines are computed from your own history, not from absolute thresholds |
 | No code signing | SmartScreen warning | Acceptable for now |
@@ -136,5 +137,5 @@ Measured on an RTX 4050 Laptop with an i7-13700H: 0.02 % average CPU, 39 MB memo
 - CSV and JSON export.
 - Optional HWiNFO shared-memory source.
 - Weekly one-page HTML health report.
-- Light theme and Windows 11 Mica, English UI.
+- Windows 11 Mica and English UI (light/dark themes already follow Windows' taskbar theme).
 - SATA SSD and HDD health.

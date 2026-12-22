@@ -60,6 +60,9 @@ Filename: "{app}\{#AppExe}"; Parameters: "--autostart off"; Flags: runhidden wai
 ; If start-at-logon was chosen, start now through the same task (full access); otherwise as the normal user.
 Filename: "{sys}\schtasks.exe"; Parameters: "/Run /TN ""{#AppName}"""; Description: "Vigilo'yu şimdi başlat"; Flags: postinstall runhidden skipifsilent; Tasks: autostart
 Filename: "{app}\{#AppExe}"; Description: "Vigilo'yu şimdi başlat"; Flags: postinstall nowait skipifsilent runasoriginaluser; Tasks: not autostart
+; On silent in-app updates, relaunch automatically after the autostart task has been updated above.
+Filename: "{sys}\schtasks.exe"; Parameters: "/Run /TN ""{#AppName}"""; Flags: runhidden; Tasks: autostart; Check: WizardSilent
+Filename: "{app}\{#AppExe}"; Flags: nowait runasoriginaluser; Tasks: not autostart; Check: WizardSilent
 
 [UninstallRun]
 Filename: "{sys}\taskkill.exe"; Parameters: "/IM {#AppExe} /F"; Flags: runhidden; RunOnceId: "KillVigilo"
@@ -68,6 +71,15 @@ Filename: "{app}\{#AppExe}"; Parameters: "--autostart off"; Flags: runhidden wai
 Filename: "{sys}\schtasks.exe"; Parameters: "/Delete /TN ""{#AppName}"" /F"; Flags: runhidden; RunOnceId: "DeleteTask"
 
 [Code]
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  ResultCode: Integer;
+begin
+  // Ensure any running tray-only Vigilo instance is closed cleanly before replacing files during an upgrade.
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/IM {#AppExe} /F', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Result := '';
+end;
+
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   DataDir: string;

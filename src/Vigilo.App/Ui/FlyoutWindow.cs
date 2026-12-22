@@ -40,8 +40,13 @@ internal sealed class FlyoutWindow : Window
     private readonly Button _pauseButton;
     private readonly Button _historyButton;
     private readonly Button _settingsButton;
+    private readonly Border _updateBanner;
+    private readonly TextBlock _updateBannerText = new() { FontSize = 11, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
+    private readonly Button _updateBannerButton;
     private HistoryView? _history;
     private SettingsView? _settings;
+    private ScrollViewer? _settingsHost;
+    private CardDetailView? _detail;
     private UIElement? _live;
     private StackPanel? _root;
     private readonly TextBlock _selfUsage = new();
@@ -104,7 +109,11 @@ internal sealed class FlyoutWindow : Window
         _settingsButton = IconButton(Icons.Gear, "Ayarlar");
         _settingsButton.Click += (_, _) => ShowView(_view == PanelView.Settings ? PanelView.Live : PanelView.Settings);
 
+        (_updateBanner, _updateBannerButton) = BuildUpdateBanner();
+        _host.UpdateStateChanged += OnUpdateStateChanged;
+
         Content = BuildContent();
+        RefreshUpdateBanner();
         SizeChanged += (_, e) =>
         {
             // The height changes when switching to the history view; keep the panel above the tray.
@@ -159,6 +168,10 @@ internal sealed class FlyoutWindow : Window
             {
                 CloseOnce();
             }
+            else if (e.Key == Key.Back && _view == PanelView.Detail)
+            {
+                ShowView(PanelView.Live);
+            }
         };
     }
 
@@ -195,6 +208,9 @@ internal sealed class FlyoutWindow : Window
     {
         _timer.Stop();
         _copiedTimer.Stop();
+        _host.UpdateStateChanged -= OnUpdateStateChanged;
+        _settings?.Detach();
+        _detail?.Detach();
         base.OnClosed(e);
     }
 
@@ -264,6 +280,7 @@ internal sealed class FlyoutWindow : Window
         DockPanel.SetDock(actions, Dock.Right);
         header.Children.Add(actions);
         root.Children.Add(header);
+        root.Children.Add(_updateBanner);
         ResetCopyLabel();
 
         // Cards: 2 columns × 3 rows
@@ -277,7 +294,8 @@ internal sealed class FlyoutWindow : Window
 
         for (int i = 0; i < _cards.Length; i++)
         {
-            var card = new CardView(_theme);
+            var kind = (CardKind)i;
+            var card = new CardView(_theme, () => OpenDetail(kind));
             _cards[i] = card;
             int col = i % 2, row = i / 2;
             card.Root.Margin = new Thickness(col == 0 ? 0 : 4, row == 0 ? 0 : 4, col == 0 ? 4 : 0, row == 2 ? 0 : 4);
@@ -315,11 +333,29 @@ internal sealed class FlyoutWindow : Window
         Live,
         History,
         Settings,
+        Detail,
     }
 
     private PanelView _view = PanelView.Live;
 
-    /// <summary>Switches between live cards, History and Settings. Live refresh only runs in the live view.</summary>
+    private void OpenDetail(CardKind kind)
+    {
+        if (_root is null)
+        {
+            return;
+        }
+
+        if (_detail is null)
+        {
+            _detail = new CardDetailView(_host, _theme, () => ShowView(PanelView.Live));
+            _root.Children.Add(_detail);
+        }
+
+        ShowView(PanelView.Detail);
+        _detail.Open(kind);
+    }
+
+    /// <summary>Switches between live cards, Detail, History and Settings. Live refresh runs in Live and Detail views.</summary>
     private void ShowView(PanelView view)
     {
         if (_root is null || _live is null)
@@ -327,17 +363,28 @@ internal sealed class FlyoutWindow : Window
             return;
         }
 
+        if (_view == PanelView.Detail && view != PanelView.Detail)
+        {
+            _detail?.Detach();
+        }
+
         _view = view;
         if (view == PanelView.History && _history is null)
         {
-            _history = new HistoryView(_theme, _host.DatabasePath, _host.HistoryKeys);
+            _history = new HistoryView(_theme, _host.DatabasePath, _host.HistoryKeys, () => _host.LatestDisks);
             _root.Children.Add(_history);
         }
 
         if (view == PanelView.Settings && _settings is null)
         {
             _settings = new SettingsView(_host, _theme);
-            _root.Children.Add(_settings);
+            _settingsHost = new ScrollViewer
+            {
+                Content = _settings,
+                MaxHeight = 460,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            };
+            _root.Children.Add(_settingsHost);
         }
 
         _live.Visibility = view == PanelView.Live ? Visibility.Visible : Visibility.Collapsed;
@@ -346,9 +393,14 @@ internal sealed class FlyoutWindow : Window
             _history.Visibility = view == PanelView.History ? Visibility.Visible : Visibility.Collapsed;
         }
 
-        if (_settings is not null)
+        if (_settingsHost is not null)
         {
-            _settings.Visibility = view == PanelView.Settings ? Visibility.Visible : Visibility.Collapsed;
+            _settingsHost.Visibility = view == PanelView.Settings ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        if (_detail is not null)
+        {
+            _detail.Visibility = view == PanelView.Detail ? Visibility.Visible : Visibility.Collapsed;
         }
 
         _historyButton.Background = view == PanelView.History ? _theme.CopyActive : Brushes.Transparent;
@@ -360,6 +412,9 @@ internal sealed class FlyoutWindow : Window
         {
             case PanelView.Live:
                 UpdateAll();
+                _timer.Start();
+                break;
+            case PanelView.Detail:
                 _timer.Start();
                 break;
             case PanelView.History:
@@ -379,7 +434,16 @@ internal sealed class FlyoutWindow : Window
     private void UpdateAll()
     {
         long started = Stopwatch.GetTimestamp();
-        UpdateAllCore();
+        if (_view == PanelView.Detail && _detail is not null)
+        {
+            UpdateHeader();
+            _detail.Refresh();
+        }
+        else
+        {
+            UpdateAllCore();
+        }
+
         MaxRefreshTicks = Math.Max(MaxRefreshTicks, Stopwatch.GetTimestamp() - started);
     }
 
@@ -421,8 +485,64 @@ internal sealed class FlyoutWindow : Window
         double percent = elapsedMs <= 0 ? 0 : (cpu - _lastCpu).TotalMilliseconds / elapsedMs / Environment.ProcessorCount * 100.0;
         _lastCpu = cpu;
         _lastCpuStamp = stamp;
-        double ramMb = Environment.WorkingSet / 1024.0 / 1024.0;
+        double ramMb = NativeMethods.PrivateWorkingSetMb();
+        if (double.IsNaN(ramMb))
+        {
+            ramMb = Environment.WorkingSet / 1024.0 / 1024.0;
+        }
+
         _selfUsage.Text = "Vigilo: CPU " + TrFormat.Percent(percent, 1) + " · RAM " + TrFormat.Number(ramMb, 0) + " MB";
+    }
+
+    private void OnUpdateStateChanged()
+    {
+        if (!_closing)
+        {
+            RefreshUpdateBanner();
+        }
+    }
+
+    private void RefreshUpdateBanner()
+    {
+        if (_host.AvailableUpdate is not { } info)
+        {
+            _updateBanner.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        _updateBanner.Visibility = Visibility.Visible;
+        _updateBannerText.Text = _host.UpdateBusy
+            ? (_host.UpdateStatus ?? "Güncelleniyor…")
+            : "Güncelleme mevcut: " + info.Tag;
+        _updateBannerButton.IsEnabled = !_host.UpdateBusy;
+        _updateBannerButton.Content = _host.UpdateBusy ? "Bekle…" : "Güncelle";
+    }
+
+    private (Border Banner, Button Action) BuildUpdateBanner()
+    {
+        _updateBannerText.Foreground = _theme.Text;
+        var button = SettingsView.CreateThemedButton("Güncelle", _theme, accent: true);
+        button.Padding = new Thickness(10, 3, 10, 3);
+        button.FontSize = 11;
+        button.Click += (_, _) => _host.InstallUpdate();
+        DockPanel.SetDock(button, Dock.Right);
+
+        var dock = new DockPanel { LastChildFill = true };
+        dock.Children.Add(button);
+        dock.Children.Add(_updateBannerText);
+
+        var banner = new Border
+        {
+            Background = _theme.CopyActive,
+            BorderBrush = _theme.Accent,
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(6),
+            Padding = new Thickness(8, 5, 6, 5),
+            Margin = new Thickness(0, 0, 0, 8),
+            Visibility = Visibility.Collapsed,
+            Child = dock,
+        };
+        return (banner, button);
     }
 
     private void Copy()
@@ -525,7 +645,7 @@ internal sealed class FlyoutWindow : Window
         private readonly TextBlock _sub = new() { FontSize = 11, TextTrimming = TextTrimming.CharacterEllipsis };
         private readonly Sparkline _spark = new() { Height = 32, Margin = new Thickness(0, 6, 0, 0) };
 
-        public CardView(Theme theme)
+        public CardView(Theme theme, Action onClick)
         {
             _theme = theme;
             _title.Foreground = theme.Sub;
@@ -555,8 +675,13 @@ internal sealed class FlyoutWindow : Window
                 BorderThickness = new Thickness(1),
                 CornerRadius = new CornerRadius(8),
                 Padding = new Thickness(10, 8, 10, 8),
+                Cursor = Cursors.Hand,
+                ToolTip = "Detaylar için tıkla",
                 Child = stack,
             };
+            Root.MouseEnter += (_, _) => Root.BorderBrush = theme.Accent;
+            Root.MouseLeave += (_, _) => Root.BorderBrush = theme.Stroke;
+            Root.MouseLeftButtonUp += (_, _) => onClick();
         }
 
         public Border Root { get; }

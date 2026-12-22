@@ -1,5 +1,8 @@
 using System.Runtime.InteropServices;
 
+// Ensure all OS P/Invokes in Vigilo.App load strictly from System32 (prevents DLL sideloading when elevated).
+[assembly: DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+
 namespace Vigilo.App;
 
 internal static partial class NativeMethods
@@ -23,6 +26,34 @@ internal static partial class NativeMethods
     [LibraryImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static partial bool DestroyIcon(nint icon);
+
+    private const uint MsgFltAdd = 1;
+
+    [LibraryImport("user32.dll", EntryPoint = "RegisterWindowMessageW", StringMarshalling = StringMarshalling.Utf16)]
+    private static partial uint RegisterWindowMessage(string name);
+
+    [LibraryImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool ChangeWindowMessageFilter(uint message, uint dwFlag);
+
+    /// <summary>
+    /// Allows the non-elevated shell (explorer.exe) to deliver TaskbarCreated to an elevated Vigilo process
+    /// across UIPI, so the tray icon is recreated after Explorer restarts or late taskbar startup.
+    /// </summary>
+    public static void AllowTaskbarCreatedMessage()
+    {
+        try
+        {
+            uint msg = RegisterWindowMessage("TaskbarCreated");
+            if (msg != 0)
+            {
+                _ = ChangeWindowMessageFilter(msg, MsgFltAdd);
+            }
+        }
+        catch (EntryPointNotFoundException)
+        {
+        }
+    }
 
     [LibraryImport("dwmapi.dll")]
     public static partial int DwmSetWindowAttribute(nint hwnd, int attribute, ref int value, int size);
@@ -160,6 +191,70 @@ internal static partial class NativeMethods
         GetProcessIoCounters(GetCurrentProcess(), out var c) ? c.WriteTransferCount : null;
 
     public static int GdiObjects() => (int)GetGuiResources(GetCurrentProcess(), GrGdiObjects);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct SystemPowerStatus
+    {
+        public byte AcLineStatus;
+        public byte BatteryFlag;
+        public byte BatteryLifePercent;
+        public byte SystemStatusFlag;
+        public uint BatteryLifeTime;
+        public uint BatteryFullLifeTime;
+    }
+
+    [LibraryImport("kernel32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool GetSystemPowerStatus(out SystemPowerStatus status);
+
+    /// <summary>True when running on laptop battery power (ACLineStatus == 0). False on AC power or unknown.</summary>
+    public static bool IsOnBattery()
+    {
+        try
+        {
+            return GetSystemPowerStatus(out var s) && s.AcLineStatus == 0;
+        }
+        catch (EntryPointNotFoundException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>Opens Windows Task Manager from System32 by full path (user-clicked action only).</summary>
+    public static void OpenTaskManager()
+    {
+        try
+        {
+            string path = System.IO.Path.Combine(Environment.SystemDirectory, "Taskmgr.exe");
+            using var _ = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path)
+            {
+                UseShellExecute = false,
+            });
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or System.IO.IOException)
+        {
+        }
+    }
+
+    /// <summary>Opens a fixed HTTPS URL in the user's default browser (user-clicked action only).</summary>
+    public static void OpenHttpsUrl(string url)
+    {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || !string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        try
+        {
+            using var _ = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(uri.AbsoluteUri)
+            {
+                UseShellExecute = true,
+            });
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or System.IO.IOException)
+        {
+        }
+    }
 
     /// <summary>True if a fullscreen app (game, presentation) is in the foreground.</summary>
     public static bool IsFullScreenAppRunning()

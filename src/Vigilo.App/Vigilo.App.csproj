@@ -18,6 +18,8 @@
         while running. In the short CPU test 71 ms of the 94 ms peak window was this recompilation. The cost is a one-off
         longer compile at startup; the panel is prepared invisibly at startup, so the first click does not feel it.
     -->
+    <!-- WPF default control templates (e.g. ContextMenu MultiBinding) call XmlLanguage.GetSpecificCulture("en-us"), which throws under InvariantGlobalization=true. Windows provides ICU built-in, so false adds 0 bytes to the package. -->
+    <InvariantGlobalization>false</InvariantGlobalization>
     <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
     <TieredCompilation>false</TieredCompilation>
   </PropertyGroup>

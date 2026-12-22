@@ -51,7 +51,7 @@ public sealed class AutostartTaskTests
     [InlineData(@"\\sunucu\Program Files\Vigilo.App.exe", false)]
     [InlineData(@"C:\Program Files\", false)]
     [InlineData("", false)]
-    public void Yalnizca_korumali_klasordeki_exe_icin_gorev_kurulur(string path, bool expected) =>
+    public void Task_is_only_allowed_for_exe_under_protected_folder(string path, bool expected) =>
         Assert.Equal(expected, AutostartTask.IsTrustedLocation(path, Roots));
 
     [Fact]

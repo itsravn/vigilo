@@ -80,6 +80,22 @@ public sealed record DashboardLayout
             return -1;
         }
 
+        int FindPhysicalMemory(SensorKind kind, string name)
+        {
+            for (int i = 0; i < sensors.Count; i++)
+            {
+                var s = sensors[i];
+                if (s.Hardware == HardwareKind.Memory && s.Kind == kind
+                    && !IsVirtualMemory(s)
+                    && string.Equals(s.Name, name, StringComparison.OrdinalIgnoreCase))
+                {
+                    return i;
+                }
+            }
+
+            return -1;
+        }
+
         static int Or(int a, int b) => a >= 0 ? a : b;
 
         var cpuClocks = new List<int>();
@@ -110,9 +126,9 @@ public sealed record DashboardLayout
             GpuPower = Or(Find(HardwareKind.Gpu, SensorKind.Power, gpuHardware, "GPU Package", "GPU Power", "GPU Board Power"), FirstOf(HardwareKind.Gpu, SensorKind.Power, gpuHardware)),
             VramUsed = Find(HardwareKind.Gpu, SensorKind.SmallData, gpuHardware, "GPU Memory Used", "D3D Dedicated Memory Used"),
             VramTotal = Find(HardwareKind.Gpu, SensorKind.SmallData, gpuHardware, "GPU Memory Total", "D3D Dedicated Memory Total"),
-            RamUsed = Find(HardwareKind.Memory, SensorKind.Data, null, "Memory Used"),
-            RamAvailable = Find(HardwareKind.Memory, SensorKind.Data, null, "Memory Available"),
-            RamLoad = Find(HardwareKind.Memory, SensorKind.Load, null, "Memory"),
+            RamUsed = Or(FindPhysicalMemory(SensorKind.Data, "Memory Used"), Find(HardwareKind.Memory, SensorKind.Data, null, "Memory Used")),
+            RamAvailable = Or(FindPhysicalMemory(SensorKind.Data, "Memory Available"), Find(HardwareKind.Memory, SensorKind.Data, null, "Memory Available")),
+            RamLoad = Or(FindPhysicalMemory(SensorKind.Load, "Memory"), Find(HardwareKind.Memory, SensorKind.Load, null, "Memory")),
             DiskActive = ById("pdh/disk/active"),
             DiskRead = ById("pdh/disk/read"),
             DiskWrite = ById("pdh/disk/write"),
@@ -124,9 +140,14 @@ public sealed record DashboardLayout
     private static bool Matches(SensorInfo sensor, string? hardwareName) =>
         hardwareName is null || string.Equals(sensor.HardwareName, hardwareName, StringComparison.Ordinal);
 
+    private static bool IsVirtualMemory(SensorInfo sensor) =>
+        sensor.HardwareName.Contains("Virtual", StringComparison.OrdinalIgnoreCase)
+        || sensor.Name.Contains("Virtual", StringComparison.OrdinalIgnoreCase)
+        || sensor.Id.StartsWith("/vram/", StringComparison.OrdinalIgnoreCase);
+
     /// <summary>
-    /// With several GPUs, picks the one that matters for gaming: NVIDIA, then AMD, then others, Intel last.
-    /// (With a Ryzen APU + discrete NVIDIA, NVIDIA is picked instead of the integrated AMD.)
+    /// With several GPUs, picks the one that matters for gaming: NVIDIA, discrete AMD, others, integrated AMD, Intel last.
+    /// (With a Ryzen APU + discrete NVIDIA or discrete AMD, the discrete card is picked instead of the integrated GPU.)
     /// </summary>
     private static string PickGpu(IReadOnlyList<SensorInfo> sensors)
     {
@@ -140,8 +161,8 @@ public sealed record DashboardLayout
             }
 
             int rank = s.Id.Contains("nvidia", StringComparison.OrdinalIgnoreCase) ? 0
-                : s.Id.Contains("amd", StringComparison.OrdinalIgnoreCase) ? 1
-                : s.Id.Contains("intel", StringComparison.OrdinalIgnoreCase) ? 3
+                : s.Id.Contains("amd", StringComparison.OrdinalIgnoreCase) ? (IsIntegratedAmd(s.HardwareName) ? 3 : 1)
+                : s.Id.Contains("intel", StringComparison.OrdinalIgnoreCase) ? 4
                 : 2;
             if (rank < bestRank)
             {
@@ -152,6 +173,10 @@ public sealed record DashboardLayout
 
         return best;
     }
+
+    private static bool IsIntegratedAmd(string hardwareName) =>
+        hardwareName.Equals("AMD Radeon(TM) Graphics", StringComparison.OrdinalIgnoreCase)
+        || hardwareName.Equals("AMD Radeon Graphics", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Name of the first LHM hardware item (PDH's "(PDH)" virtual hardware is skipped).</summary>
     private static string FirstHardware(IReadOnlyList<SensorInfo> sensors, HardwareKind kind)

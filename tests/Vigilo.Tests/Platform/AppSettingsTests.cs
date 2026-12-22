@@ -33,7 +33,7 @@ public sealed class AppSettingsTests
     [InlineData("")]
     [InlineData("{\"IconMetric\":\"Yok\"}")]
     [InlineData("{\"IconMetric\":42}")]
-    public void Bozuk_veya_gecersiz_dosya_varsayilana_doner(string content)
+    public void Corrupt_or_invalid_file_falls_back_to_defaults(string content)
     {
         using var temp = new TempDatabase();
         Directory.CreateDirectory(temp.Directory);
@@ -76,5 +76,22 @@ public sealed class AppSettingsTests
         var n = AppSettings.Load(path).Notifications;
         Assert.Equal(Vigilo.Core.Health.HealthSeverity.Warning, n.MinSeverity);
         Assert.Equal(1320, n.QuietStartMinute);
+    }
+
+    [Fact]
+    public void Update_and_tray_hint_settings_round_trip()
+    {
+        using var temp = new TempDatabase();
+        string path = Path.Combine(temp.Directory, "settings.json");
+        var saved = new AppSettings
+        {
+            TrayHintShown = true,
+            AutoCheckUpdates = false,
+            LastUpdateCheckUnix = 1_800_000_000,
+            LastNotifiedVersion = "v1.1.0",
+        };
+        saved.Save(path);
+        var loaded = AppSettings.Load(path);
+        Assert.Equal(saved, loaded);
     }
 }

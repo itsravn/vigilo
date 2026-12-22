@@ -27,7 +27,7 @@ public sealed class TrFormatTests
     [InlineData(14.2, "14")]
     [InlineData(164.4, "164")]
     [InlineData(9.96, "10")]
-    public void Compact_kucuk_degerde_tek_ondalik_gosterir(double value, string expected) =>
+    public void Compact_shows_one_decimal_for_small_values(double value, string expected) =>
         Assert.Equal(expected, TrFormat.Compact(value));
 
     [Fact]

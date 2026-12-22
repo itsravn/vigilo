@@ -178,6 +178,7 @@ internal sealed unsafe class NvmlNative : INvml
     private const int Success = 0;
 
     private nint _lib;
+    private bool _initialized;
     private nint[] _handles = [];
     private delegate* unmanaged<int> _init;
     private delegate* unmanaged<int> _shutdown;
@@ -198,24 +199,52 @@ internal sealed unsafe class NvmlNative : INvml
             return false;
         }
 
-        _init = (delegate* unmanaged<int>)NativeLibrary.GetExport(_lib, "nvmlInit_v2");
-        _shutdown = (delegate* unmanaged<int>)NativeLibrary.GetExport(_lib, "nvmlShutdown");
-        _count = (delegate* unmanaged<uint*, int>)NativeLibrary.GetExport(_lib, "nvmlDeviceGetCount_v2");
-        _handle = (delegate* unmanaged<uint, nint*, int>)NativeLibrary.GetExport(_lib, "nvmlDeviceGetHandleByIndex_v2");
-        _name = (delegate* unmanaged<nint, byte*, uint, int>)NativeLibrary.GetExport(_lib, "nvmlDeviceGetName");
-        _temperature = (delegate* unmanaged<nint, int, uint*, int>)NativeLibrary.GetExport(_lib, "nvmlDeviceGetTemperature");
-        _utilization = (delegate* unmanaged<nint, uint*, int>)NativeLibrary.GetExport(_lib, "nvmlDeviceGetUtilizationRates");
-        _memory = (delegate* unmanaged<nint, ulong*, int>)NativeLibrary.GetExport(_lib, "nvmlDeviceGetMemoryInfo");
-        _clock = (delegate* unmanaged<nint, int, uint*, int>)NativeLibrary.GetExport(_lib, "nvmlDeviceGetClockInfo");
-        _power = (delegate* unmanaged<nint, uint*, int>)NativeLibrary.GetExport(_lib, "nvmlDeviceGetPowerUsage");
-        return _init() == Success;
+        try
+        {
+            _init = (delegate* unmanaged<int>)NativeLibrary.GetExport(_lib, "nvmlInit_v2");
+            _shutdown = (delegate* unmanaged<int>)NativeLibrary.GetExport(_lib, "nvmlShutdown");
+            _count = (delegate* unmanaged<uint*, int>)NativeLibrary.GetExport(_lib, "nvmlDeviceGetCount_v2");
+            _handle = (delegate* unmanaged<uint, nint*, int>)NativeLibrary.GetExport(_lib, "nvmlDeviceGetHandleByIndex_v2");
+            _name = (delegate* unmanaged<nint, byte*, uint, int>)NativeLibrary.GetExport(_lib, "nvmlDeviceGetName");
+            _temperature = (delegate* unmanaged<nint, int, uint*, int>)NativeLibrary.GetExport(_lib, "nvmlDeviceGetTemperature");
+            _utilization = (delegate* unmanaged<nint, uint*, int>)NativeLibrary.GetExport(_lib, "nvmlDeviceGetUtilizationRates");
+            _memory = (delegate* unmanaged<nint, ulong*, int>)NativeLibrary.GetExport(_lib, "nvmlDeviceGetMemoryInfo");
+            _clock = (delegate* unmanaged<nint, int, uint*, int>)NativeLibrary.GetExport(_lib, "nvmlDeviceGetClockInfo");
+            _power = (delegate* unmanaged<nint, uint*, int>)NativeLibrary.GetExport(_lib, "nvmlDeviceGetPowerUsage");
+            if (_init() == Success)
+            {
+                _initialized = true;
+                return true;
+            }
+        }
+        catch
+        {
+            FreeLibrary();
+            throw;
+        }
+
+        FreeLibrary();
+        return false;
     }
 
     public void Shutdown()
     {
+        if (_initialized)
+        {
+            _initialized = false;
+            _shutdown();
+        }
+
+        _handles = [];
+        FreeLibrary();
+    }
+
+    private void FreeLibrary()
+    {
         if (_lib != 0)
         {
-            _shutdown();
+            NativeLibrary.Free(_lib);
+            _lib = 0;
         }
     }
 

@@ -14,7 +14,7 @@ public sealed class NotificationPolicyTests
     [InlineData(7, 59, true)]
     [InlineData(8, 0, false)]
     [InlineData(14, 0, false)]
-    public void Varsayilan_sessiz_saatler_gece_yarisini_asar(int hour, int minute, bool quiet) =>
+    public void Default_quiet_hours_span_midnight(int hour, int minute, bool quiet) =>
         Assert.Equal(quiet, NotificationPolicy.InQuietHours(new NotificationSettings(), new TimeOnly(hour, minute)));
 
     [Fact]

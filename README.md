@@ -32,7 +32,8 @@ degrees hotter than it did a month ago at the same load, a drive wearing out, me
   playing, and the tray icon slows down to one update every 10 seconds while a fullscreen game runs.
 - **Light by contract.** Every change is measured against a hard budget. On an RTX 4050 laptop with an i7-13700H it
   averages 0.02 % CPU, 39 MB of memory and 0.73 MB of disk writes per hour.
-- **Private.** Vigilo never touches the network. Everything stays in `%LOCALAPPDATA%\Vigilo` on your PC.
+- **Private.** No telemetry. Everything stays in `%LOCALAPPDATA%\Vigilo` on your PC; the only optional network request
+  checks GitHub Releases for a newer version number (can be turned off in Settings).
 
 ## Screenshots
 

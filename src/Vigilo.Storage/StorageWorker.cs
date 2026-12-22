@@ -39,7 +39,9 @@ public sealed class StorageWorker : IDisposable
         _nextMaintenanceTimestamp = After(TimeSpan.FromMinutes(5));
     }
 
-    public string? LastError { get; private set; }
+    private string? _lastError;
+
+    public string? LastError => Volatile.Read(ref _lastError);
 
     private long _maxFlushTicks;
     private long _maxMaintenanceTicks;
@@ -219,7 +221,7 @@ public sealed class StorageWorker : IDisposable
         catch (Exception ex)
 #pragma warning restore CA1031
         {
-            LastError = $"{_time.GetUtcNow():O} {ex.GetType().Name}: {ex.Message}";
+            Volatile.Write(ref _lastError, $"{_time.GetUtcNow():O} {ex.GetType().Name}: {ex.Message}");
         }
     }
 }

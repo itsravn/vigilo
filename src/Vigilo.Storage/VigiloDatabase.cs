@@ -135,7 +135,7 @@ public sealed class VigiloDatabase : IDisposable
         connection.Open();
         using (var cmd = connection.CreateCommand())
         {
-            cmd.CommandText = "PRAGMA cache_size=-512;"; // RAM while the panel is open: 512 KB instead of the default 2 MB
+            cmd.CommandText = "PRAGMA cache_size=-512; PRAGMA busy_timeout=5000;"; // RAM while the panel is open: 512 KB instead of the default 2 MB
             cmd.ExecuteNonQuery();
         }
 
@@ -163,7 +163,7 @@ public sealed class VigiloDatabase : IDisposable
         var connection = new SqliteConnection(builder.ToString());
         connection.Open();
         // cache_size: writes are append-only; 512 KB is enough instead of the default 2 MB cache (RAM budget).
-        Execute(connection, "PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA foreign_keys=OFF; PRAGMA temp_store=MEMORY; PRAGMA cache_size=-512;");
+        Execute(connection, "PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA foreign_keys=OFF; PRAGMA temp_store=MEMORY; PRAGMA cache_size=-512; PRAGMA busy_timeout=5000;");
 
         var db = new VigiloDatabase(connection, path);
         db.Migrate(targetVersion);

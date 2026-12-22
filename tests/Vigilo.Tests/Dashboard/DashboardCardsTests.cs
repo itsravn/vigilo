@@ -61,7 +61,7 @@ public sealed class DashboardCardsTests
     [InlineData(74f, false)]
     [InlineData(75f, true)]
     [InlineData(90f, true)]
-    public void Sicak_GPU_karti_vurgulanir(float temp, bool warm)
+    public void Hot_GPU_card_is_highlighted(float temp, bool warm)
     {
         var data = Typical().Set(Layout.GpuTemp, temp);
         Assert.Equal(warm, DashboardCards.Build(Layout, data)[1].Warm);

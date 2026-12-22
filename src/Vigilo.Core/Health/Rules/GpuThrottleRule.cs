@@ -37,10 +37,30 @@ public sealed class GpuThrottleRule : IHealthRule
     /// <summary>Power learned under load (W); NaN if not yet known.</summary>
     public float MaxPower => _maxPower;
 
+    /// <summary>Restores previously persisted baselines from the database without lowering already-learned values.</summary>
+    public void RestoreBaseline(float normalClock, float maxPower)
+    {
+        if (normalClock > 0 && (float.IsNaN(_normalClock) || normalClock > _normalClock))
+        {
+            _normalClock = normalClock;
+        }
+
+        if (maxPower > 0 && (float.IsNaN(_maxPower) || maxPower > _maxPower))
+        {
+            _maxPower = maxPower;
+        }
+    }
+
     public void Evaluate(HealthInput input, List<HealthFinding> output)
     {
         ArgumentNullException.ThrowIfNull(input);
         ArgumentNullException.ThrowIfNull(output);
+        if (input.OnBattery)
+        {
+            // Laptops deliberately cap GPU clocks and power on battery; do not learn or report battery downclocking as throttling.
+            return;
+        }
+
         var load = input.GpuLoad;
         var clock = input.GpuClock;
         var times = input.Times;

@@ -29,9 +29,12 @@ internal static class CollectCommand
 
         // Order matters: storage is set up first, the sampler second; on shutdown the sampler stops first and storage does the final flush.
         using var storage = new StorageWorker(writer, db, TimeProvider.System);
+        var nvml = new NvmlSource();
+        var lhm = new LhmSource(LhmOptions.FastTier with { SkipNvidiaGpu = () => nvml.Status == SourceStatus.Full }, IsElevated);
         using var sampler = new SamplerService(
             [
-                new SourceRegistration(new LhmSource(LhmOptions.FastTier, IsElevated), Tick),
+                new SourceRegistration(nvml, Tick),
+                new SourceRegistration(lhm, Tick),
                 new SourceRegistration(new PdhSource(), Tick),
                 new SourceRegistration(new NetSource(), Tick),
             ],
@@ -57,8 +60,9 @@ internal static class CollectCommand
 
         try
         {
-            sampler.Start();
+            sampler.Open();
             storage.Start();
+            sampler.Start();
             Console.Out.WriteLine($"Vigilo toplayıcı çalışıyor. Veritabanı: {db.Path}");
             Console.Out.WriteLine($"Sensör: {sampler.Sensors.Count}, diske kaydedilen: {writer.RecordedSensorCount}. Durdurmak için Ctrl+C.");
 

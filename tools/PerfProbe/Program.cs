@@ -25,13 +25,15 @@ if (target is null)
 Console.WriteLine($"Measuring: {processName} (PID {target.Id}), {minutes.ToString("0.#", inv)} min, panel {(panelOpen ? "open" : "closed")}");
 
 var total = TimeSpan.FromMinutes(minutes);
-var interval = TimeSpan.FromSeconds(1);
+var interval = TimeSpan.FromSeconds(2);
 int cores = Environment.ProcessorCount;
+double cyclesPerMs = Native.CalibrateCyclesPerMs();
 
 target.Refresh();
 var startCpu = target.TotalProcessorTime;
 var clock = Stopwatch.StartNew();
 var lastCpu = startCpu;
+long lastCycles = Native.ProcessCycles(target);
 var lastTick = clock.Elapsed;
 double peakCore = 0;
 long peakWs = 0;
@@ -51,13 +53,20 @@ while (clock.Elapsed < total)
     target.Refresh();
     var now = clock.Elapsed;
     var cpu = target.TotalProcessorTime;
-    double core = (cpu - lastCpu).TotalMilliseconds / (now - lastTick).TotalMilliseconds * 100.0;
+    long cycles = Native.ProcessCycles(target);
+    double windowMs = (now - lastTick).TotalMilliseconds;
+    // Process CPU time (GetProcessTimes) moves in 15.6 ms timer steps; QueryProcessCycleTime avoids that quantization.
+    double cpuMs = cyclesPerMs > 0 && cycles > 0 && lastCycles > 0 && cycles >= lastCycles
+        ? (cycles - lastCycles) / cyclesPerMs
+        : (cpu - lastCpu).TotalMilliseconds;
+    double core = cpuMs / windowMs * 100.0;
     peakCore = Math.Max(peakCore, core);
     peakWs = Math.Max(peakWs, target.WorkingSet64);
     peakPrivateWs = Math.Max(peakPrivateWs, Native.PrivateWorkingSet(target));
     wsSum += target.WorkingSet64;
     samples++;
     lastCpu = cpu;
+    lastCycles = cycles;
     lastTick = now;
 }
 
@@ -114,13 +123,65 @@ internal static partial class Native
     }
 
     [System.Runtime.InteropServices.LibraryImport("psapi.dll", SetLastError = true)]
+    [System.Runtime.InteropServices.DefaultDllImportSearchPaths(System.Runtime.InteropServices.DllImportSearchPath.System32)]
     [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
     private static partial bool GetProcessMemoryInfo(nint process, ref Counters counters, uint size);
+
+    [System.Runtime.InteropServices.LibraryImport("kernel32.dll")]
+    [System.Runtime.InteropServices.DefaultDllImportSearchPaths(System.Runtime.InteropServices.DllImportSearchPath.System32)]
+    [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
+    private static partial bool QueryProcessCycleTime(nint process, out ulong cycles);
+
+    [System.Runtime.InteropServices.LibraryImport("kernel32.dll")]
+    [System.Runtime.InteropServices.DefaultDllImportSearchPaths(System.Runtime.InteropServices.DllImportSearchPath.System32)]
+    [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
+    private static partial bool QueryThreadCycleTime(nint thread, out ulong cycles);
+
+    [System.Runtime.InteropServices.LibraryImport("kernel32.dll")]
+    [System.Runtime.InteropServices.DefaultDllImportSearchPaths(System.Runtime.InteropServices.DllImportSearchPath.System32)]
+    private static partial nint GetCurrentThread();
 
     /// <summary>Private working set (bytes); 0 if unreadable.</summary>
     public static long PrivateWorkingSet(Process process)
     {
         var c = new Counters { Cb = (uint)System.Runtime.InteropServices.Marshal.SizeOf<Counters>() };
         return GetProcessMemoryInfo(process.Handle, ref c, c.Cb) ? (long)c.PrivateWorkingSetSize : 0;
+    }
+
+    public static long ProcessCycles(Process process) =>
+        OperatingSystem.IsWindows() && QueryProcessCycleTime(process.Handle, out ulong cycles) ? (long)cycles : 0;
+
+    public static double CalibrateCyclesPerMs(int rounds = 5, double spinMs = 10)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return 0;
+        }
+
+        double best = 0;
+        for (int i = 0; i < rounds; i++)
+        {
+            if (!QueryThreadCycleTime(GetCurrentThread(), out ulong c0))
+            {
+                return 0;
+            }
+
+            long t0 = Stopwatch.GetTimestamp();
+            double elapsed;
+            do
+            {
+                elapsed = Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
+            }
+            while (elapsed < spinMs);
+
+            if (!QueryThreadCycleTime(GetCurrentThread(), out ulong c1))
+            {
+                return 0;
+            }
+
+            best = Math.Max(best, (c1 - c0) / elapsed);
+        }
+
+        return best;
     }
 }

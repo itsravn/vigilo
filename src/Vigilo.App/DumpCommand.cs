@@ -20,8 +20,13 @@ internal static class DumpCommand
         bool storage = args.Contains("--storage", StringComparer.OrdinalIgnoreCase);
         bool elevated = IsElevated();
 
-        var options = LhmOptions.FastTier with { Storage = storage };
-        var sources = new ISensorSource[] { new LhmSource(options, IsElevated), new PdhSource(), new NetSource() };
+        var nvml = new NvmlSource();
+        var options = LhmOptions.FastTier with
+        {
+            Storage = storage,
+            SkipNvidiaGpu = () => nvml.Status == SourceStatus.Full,
+        };
+        var sources = new ISensorSource[] { nvml, new LhmSource(options, IsElevated), new PdhSource(), new NetSource() };
 
         var buffer = new StringWriter(CultureInfo.InvariantCulture);
         buffer.WriteLine("Vigilo sensör dökümü | " + DateTimeOffset.Now.ToString("yyyy-MM-dd HH:mm:ss zzz", CultureInfo.InvariantCulture));

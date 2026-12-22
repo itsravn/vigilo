@@ -68,7 +68,7 @@ internal static partial class NvmeHealthReader
         return result;
     }
 
-    /// <summary>STORAGE_DEVICE_DESCRIPTOR: ProductIdOffset bayt 16, BusType bayt 28. Okunamazsa -1.</summary>
+    /// <summary>STORAGE_DEVICE_DESCRIPTOR: ProductIdOffset byte 16, BusType byte 28. Returns -1 if unreadable.</summary>
     private static int BusType(SafeFileHandle handle, out string model)
     {
         model = "";

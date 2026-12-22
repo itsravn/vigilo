@@ -66,7 +66,7 @@ jobs:
         run: |
           if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
 
-      - name: Paket
+      - name: Package
         shell: pwsh
         run: ./installer/build.ps1
 

@@ -42,4 +42,12 @@ if (-not $iscc) { throw 'Inno Setup 6 not found (https://jrsoftware.org/isdl.php
 & $iscc "/DAppVersion=$Version" "/DSourceDir=$publish" "/DOutputDir=$installerOut" (Join-Path $PSScriptRoot 'Vigilo.iss')
 if ($LASTEXITCODE -ne 0) { throw 'Inno Setup build failed' }
 
-Get-ChildItem $installerOut, $zip | ForEach-Object { "{0}  {1:N1} MB" -f $_.FullName, ($_.Length / 1MB) }
+$checksums = Join-Path $root 'artifacts/SHA256SUMS.txt'
+$releaseFiles = @(Get-ChildItem $installerOut -Filter '*.exe') + @(Get-Item $zip)
+$lines = foreach ($f in $releaseFiles) {
+    $hash = (Get-FileHash -Path $f.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+    "$hash  $($f.Name)"
+}
+[System.IO.File]::WriteAllLines($checksums, $lines, [System.Text.UTF8Encoding]::new($false))
+
+Get-ChildItem $installerOut, $zip, $checksums | ForEach-Object { "{0}  {1:N1} MB" -f $_.FullName, ($_.Length / 1MB) }

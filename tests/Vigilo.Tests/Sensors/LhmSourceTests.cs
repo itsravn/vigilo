@@ -46,7 +46,7 @@ public sealed class LhmSourceTests
     [InlineData(false, true)]
     [InlineData(true, false)]
     [InlineData(false, false)]
-    public void PawnIO_veya_yonetici_yoksa_sinirli_moda_duser_ve_cokmez(bool pawnIo, bool elevated)
+    public void Falls_back_to_limited_mode_without_PawnIO_or_admin_and_does_not_crash(bool pawnIo, bool elevated)
     {
         var (host, cpu, _) = Machine();
         // Without PawnIO, LHM returns null for CPU temperature.
