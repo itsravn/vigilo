@@ -71,13 +71,6 @@ jobs:
         run: ./installer/build.ps1
 
       # The app must be running after setup: with and without the "start with Windows" task, and outside Program Files.
-      - name: TEMP reproduce with published v1.1.0
-        shell: pwsh
-        continue-on-error: true
-        run: |
-          Invoke-WebRequest https://github.com/itsravn/vigilo/releases/download/v1.1.0/Vigilo-1.1.0-kurulum.exe -OutFile $env:RUNNER_TEMP/old.exe
-          ./installer/test-launch.ps1 -Setup $env:RUNNER_TEMP/old.exe
-
       - name: Installed app starts
         shell: pwsh
         run: ./installer/test-launch.ps1
