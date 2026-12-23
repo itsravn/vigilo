@@ -72,6 +72,7 @@ degrees hotter than it did a month ago at the same load, a drive wearing out, me
 1. Download `Vigilo-<version>-kurulum.exe` (installer) from [Releases](../../releases/latest) and run it.
    No .NET install needed; the package carries its own runtime.
 2. Keep "start with Windows" checked to have Vigilo start at logon with full sensor access, without a UAC prompt.
+   This needs the default Program Files folder; setup does not offer it for other folders.
 3. For CPU temperature, install [PawnIO](https://pawnio.eu/). Without it Vigilo runs in limited mode: GPU, load, memory,
    disk health and network still work, CPU temperature does not.
 

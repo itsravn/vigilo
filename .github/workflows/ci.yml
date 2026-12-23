@@ -70,6 +70,11 @@ jobs:
         shell: pwsh
         run: ./installer/build.ps1
 
+      # The app must be running after setup: with and without the "start with Windows" task, and outside Program Files.
+      - name: Installed app starts
+        shell: pwsh
+        run: ./installer/test-launch.ps1
+
       - uses: actions/upload-artifact@v4
         with:
           name: vigilo-kurulum
